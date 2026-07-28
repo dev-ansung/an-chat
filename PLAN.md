@@ -107,6 +107,14 @@ an-chat/
       settings-store.ts                   # zustand mirror of active endpoint/retry config (Phase 2)
       ui-store.ts                         # sidebar open/closed, per-conversation streaming state (Phase 2)
 
+  e2e/
+    fixtures.ts                           # seeds Dexie with deterministic data for repeatable screenshots (Phase 6)
+    fixtures/                             # small checked-in demo images, self-contained (not public/cat.png) (Phase 6)
+    screenshots.spec.ts                   # dual-purpose: real assertions + README screenshot capture (Phase 6)
+    playwright.config.ts                  # baseURL -> vite preview, output -> docs/images/ (Phase 6)
+  docs/
+    images/                              # Playwright-generated screenshots referenced by README.md (Phase 6)
+
   vitest.setup.ts                         # fake-indexeddb/auto import, testing-library matchers (Phase 1)
   vite.config.ts                          # shadcn scaffold default + `base` path for Pages (Phase 6)
   components.json                         # shadcn config - scaffold default
@@ -303,6 +311,35 @@ Component-level smoke tests (Testing Library, one per phase's key UI surface, no
 
 Add `"test": "vitest run"` and `"test:watch": "vitest"` to `package.json`. Wire `npm run test` into the GitHub Actions workflow as a required step before the Pages deploy job (fail the build on test failure, don't deploy broken code).
 
+### Playwright end-to-end tests (dual-purpose: assertions + README screenshots)
+
+Vitest + `fake-indexeddb`/msw cover logic in isolation, but nothing above drives the actual rendered UI in a real browser. A small Playwright suite fills that gap - and, since it's already driving the real UI into specific, meaningful states, the same runs are used to capture the screenshots referenced in `README.md` (the `<!-- TODO: screenshot ... -->` placeholders in the header, Conversation branching, and Multi-image input sections). One suite, two outputs: pass/fail assertions in CI, PNG artifacts for docs.
+
+```bash
+npm install -D @playwright/test
+npx playwright install --with-deps chromium
+```
+
+**Structure** (`e2e/`, separate from `src/**/*.test.ts` so Vitest doesn't try to pick these up):
+```
+e2e/
+  fixtures.ts              # seeds Dexie (via page.evaluate against the app's own db module) with
+                            # deterministic conversations/messages/branches for repeatable screenshots -
+                            # no dependency on a live LLM endpoint, everything here is pre-seeded data
+  screenshots.spec.ts      # the dual-purpose specs described below
+  playwright.config.ts     # baseURL -> Vite preview server, screenshot output -> docs/images/
+```
+
+Each spec both asserts real UI state *and* saves the exact screenshot README.md references:
+
+- **Hero shot** (`README.md` header): load the app with a seeded multi-message, multi-branch conversation already active; assert the thread renders (message count, sidebar entry visible); `page.screenshot({ path: "docs/images/screenshot.png" })`.
+- **Branch navigation** (`README.md` § Conversation branching): seed a message with 3 sibling branches; assert the branch-switcher shows "1/3"; click next twice, assert "3/3" and that the visible message text changed; screenshot the message row with the switcher visible mid-navigation (`docs/images/branching.png`).
+- **Multi-image compression preview** (`README.md` § Multi-image input): seed the composer with two pending attachments (small fixture images checked into `e2e/fixtures/`, not `public/cat.png` - keep e2e fixtures self-contained rather than depending on a demo asset that might change); open the File Preview dialog for one; assert the compressed-size readout is populated (i.e. compression actually ran, not just that the dialog opened); drag the quality slider and assert the readout updates; screenshot the open dialog (`docs/images/compression-preview.png`).
+
+Each spec is a real assertion first - if the UI doesn't reach the asserted state, the test fails before the screenshot line ever runs, so a broken screenshot can't silently ship. Screenshots are only overwritten on a full pass, and get committed to `docs/images/` alongside the `README.md` update that references them (not regenerated automatically on every CI run, to avoid noisy diffs from anti-aliasing/font-rendering differences across machines - regenerate manually via `npx playwright test e2e/screenshots.spec.ts` when the UI changes enough to matter).
+
+Add `"test:e2e": "playwright test"` to `package.json`, run against `vite preview` (a production build) rather than `vite dev`, so screenshots reflect what actually ships. Not wired into the required GitHub Actions gate by default (Playwright + browser install is heavier than the Vitest suite) - run locally or as an optional, non-blocking CI job.
+
 ## 9. Phasing
 
 1. **Scaffold**: `shadcn init` (Vite template), install primitives + deps + `react-router-dom`, empty Dexie schema/CRUD stubs, `HashRouter` setup. Confirm `info --json` output. Also install and configure Vitest/Testing Library/`fake-indexeddb`/msw (§8) so every subsequent phase writes tests alongside code rather than retrofitting them later.
@@ -310,7 +347,7 @@ Add `"test": "vitest run"` and `"test:watch": "vitest"` to `package.json`. Wire 
 3. **Branching + delete/redo**: `editMessage`/`regenerateMessage`/`getSiblings`/`setActiveLeaf`, branch-switcher UI, soft-delete + toast-redo, inline edit mode (§7, both roles). Tests: full tree-operation coverage in `messages.test.ts` (edit-creates-sibling, regenerate, delete-cascades, restore, active-leaf reassignment), branch-switcher component test.
 4. **Images**: compression pipeline (`lib/image/compress.ts` wrapping `browser-image-compression`, §6), multi-attachment composer state + File Preview dialog with per-attachment compression sliders, multimodal request building, Generation-defaults settings tab for global compression defaults (§7a). Tests: `compress.test.ts`, multimodal request-shape assertions in `openai-compatible-client.test.ts`.
 5. **Retry/regex + continuation**: `RetryFilterConfig` + Retry & Filters settings tab with live tester (§7a), `streamWithRetry` wired into send/regenerate, unconditional continuation button + in-place extension (§5). Tests: `retry.test.ts` (regex-match retry, timeout retry, exhaustion), `continuation.test.ts`.
-6. **Deploy**: `.github/workflows/deploy.yml` (run `npm run test`, then build with `npm run build`, deploy `dist/` via `actions/upload-pages-artifact` + `actions/deploy-pages`), set `vite.config.ts` `base` path, verify hash-routed URLs and IndexedDB persistence work correctly on the deployed GitHub Pages URL (not just localhost).
+6. **Deploy**: `.github/workflows/deploy.yml` (run `npm run test`, then build with `npm run build`, deploy `dist/` via `actions/upload-pages-artifact` + `actions/deploy-pages`), set `vite.config.ts` `base` path, verify hash-routed URLs and IndexedDB persistence work correctly on the deployed GitHub Pages URL (not just localhost). Also add the Playwright e2e/screenshot suite (§8) and generate the README's screenshots against the finished UI.
 
 Each phase is runnable/testable locally via `npm run dev` against a real LM Studio or Ollama instance, and via `npm run test` for the automated suite. Deployment (phase 6) can be wired up early (even after phase 1) if the user wants continuous preview deploys instead of a single deploy at the end - the workflow itself doesn't depend on which features are implemented yet, but should run the test suite from the moment it exists.
 

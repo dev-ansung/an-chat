@@ -1,27 +1,112 @@
+<!-- prettier-ignore -->
+<div align="center">
+
 # An Chat
+
+**An LLM chat interface that runs entirely in the browser, with no server or installation required.**
+
+[Why An Chat](#why-an-chat) • [Features](#features) • [Getting started](#getting-started) • [Configuring an endpoint](#configuring-an-endpoint) • [Deploying your own](#deploying-your-own)
+
+<!-- TODO: main screenshot, generated via Playwright. e.g.:
+<img src="./docs/images/screenshot.png" alt="An Chat screenshot" width="800" />
+-->
+
+</div>
+
+An Chat connects to any OpenAI-compatible endpoint — [LM Studio](https://lmstudio.ai), [Ollama](https://ollama.com), llama.cpp, vLLM, [OpenRouter](https://openrouter.ai), or any other server implementing the `chat/completions` API — and provides branching conversations, multi-image input, auto-retry, and prompt continuation. It is a static site: there is no backend to install, configure, or run.
+
+## Why An Chat
+
+An Chat is a client-side application. It has no backend of its own; it calls your configured endpoint directly from the browser via `fetch`, and stores all state — conversations, branches, attachments, settings — in the browser's IndexedDB.
+
+- **No installation.** The app is a static bundle. Open a deployed instance, or run `npm run dev` locally. There is no separate server process to manage.
+- **Local data.** Conversations are stored in the browser's IndexedDB, not on a remote server. When used with a local model endpoint, no message content is sent over the network to a third party.
+- **Standard protocol.** Any server implementing the OpenAI `chat/completions` schema works without an adapter or plugin. Multiple endpoints can be saved and switched between per conversation.
 
 ## Features
 
-- support local llm endpoint eg. llm studio
-- support prompt continuation
-- support image input (auto configurable compression and base64 encoding)
-- support chat branching
-- support chat delete/redo
-- support auto retry on timeout/unwanted response(regex filter)
+### Conversation branching
 
-## Skills
+Editing a message (either role) or regenerating a response creates a new branch rather than overwriting the previous one. Prior branches remain navigable.
 
-- npx skills add dev-ansung/an-skills --skill shadcn
-- npx skills add https://github.com/openai/skills --skill chatgpt-apps
+<!-- TODO: screenshot of branch navigation UI -->
 
-## endpoint usage example
+### Prompt continuation
+
+Any assistant message can be extended in place, regardless of whether it was cut off by a token limit or completed normally.
+
+### Multi-image input
+
+A message can include multiple image attachments. Each attachment has an independent preview showing compression settings (max dimension, quality) and the resulting file size before sending.
+
+<!-- TODO: screenshot of multi-image attachment + compression preview dialog -->
+
+### Auto-retry
+
+Responses are retried on timeout or when they match a user-defined regex (for example, to detect refusals), up to a configurable number of attempts with backoff between retries.
+
+### Endpoint configuration
+
+Multiple named endpoints (base URL, optional API key, model) can be saved and assigned per conversation, with one set as the default.
+
+### Delete with undo
+
+Deleting a message shows an undo action rather than a confirmation prompt.
+
+### Static deployment
+
+The app builds to static HTML/CSS/JS. A GitHub Actions workflow builds and publishes to GitHub Pages on push to `main`; the `dist/` output can be deployed to any static host.
+
+## Getting started
 
 ```bash
-curl http://localhost:1234/api/v1/chat \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "qwen/qwen3.5-4b",
-    "system_prompt": "You answer only in rhymes.",
-    "input": "What is your favorite color?"
-}'
+npm install
+npm run dev
 ```
+
+Open the printed local URL, add an endpoint (see below), and start chatting.
+
+## Configuring an endpoint
+
+Open **Settings → Endpoints** and add:
+
+- **Base URL** — e.g. `http://localhost:1234/v1` for [LM Studio](https://lmstudio.ai), `http://localhost:11434/v1` for [Ollama](https://ollama.com), or `https://openrouter.ai/api/v1` for [OpenRouter](https://openrouter.ai).
+- **API key** — optional, only needed for hosted providers.
+- **Model** — pick from the endpoint's model list, or enter one manually.
+
+> [!TIP]
+> Local servers often don't enable CORS by default. If requests fail from the browser, check your server's settings — LM Studio has a toggle in its server tab, Ollama uses the `OLLAMA_ORIGINS` environment variable.
+
+You can save multiple endpoints and assign a different one to each conversation, or set one as the default. Retry behavior (regex filter, attempts, backoff) and generation defaults (temperature, max tokens, image compression) live in their own settings tabs, with the same per-conversation override pattern.
+
+> [!NOTE]
+> An Chat calls your configured endpoint directly from the browser — there's no proxy server in between. This means the endpoint itself must allow cross-origin requests from wherever An Chat is running; see the CORS tip above if a request fails.
+
+## Deploying your own
+
+An Chat is a static site with no server component, so it deploys anywhere that serves static files. A GitHub Actions workflow is included to build and publish to GitHub Pages on every push to `main`:
+
+```bash
+npm run build
+```
+
+The build output in `dist/` can also be deployed to any other static host (Netlify, Vercel, Cloudflare Pages, S3, etc).
+
+## Tech stack
+
+- [React](https://react.dev) + [Vite](https://vite.dev)
+- [shadcn/ui](https://ui.shadcn.com) for components
+- [Dexie](https://dexie.org) over IndexedDB for local persistence — no backend database
+- [Vitest](https://vitest.dev) for tests
+
+See [PLAN.md](./PLAN.md) for the full architecture.
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Vite dev server |
+| `npm run build` | Type-check and build for production |
+| `npm run preview` | Preview the production build locally |
+| `npm run lint` | Lint the codebase |
+| `npm run format` | Format with Prettier |

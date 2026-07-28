@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "create-readme": {
+      "source": "dev-ansung/an-skills",
+      "sourceType": "github",
+      "skillPath": "skills/skills/create-readme/SKILL.md",
+      "computedHash": "7f9b407b3506ef192b62ca8a8cbf8e9e8c57cf67b77c8f2e19d0b1e726b338b0"
+    }
+  }
+}
