@@ -1,0 +1,117 @@
+import { describe, expect, it, vi } from "vitest"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
+
+vi.mock("browser-image-compression", () => {
+  const fn = vi.fn(async (file: File) => file)
+  return {
+    default: Object.assign(fn, {
+      getDataUrlFromFile: vi.fn(async () => "data:image/png;base64,AAAA"),
+      loadImage: vi.fn(async () => ({ naturalWidth: 10, naturalHeight: 10 })),
+    }),
+  }
+})
+
+import { Composer } from "@/components/chat/composer"
+
+describe("Composer", () => {
+  it("invokes onSend with the typed message when the send button is clicked", async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={onSend} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    const textarea = screen.getByPlaceholderText(/type a message/i)
+    await user.type(textarea, "Hello there")
+
+    const sendButton = screen.getByRole("button", { name: /send/i })
+    await user.click(sendButton)
+
+    expect(onSend).toHaveBeenCalledWith("Hello there", [])
+  })
+
+  it("does not invoke onSend for an empty message", async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={onSend} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    const sendButton = screen.getByRole("button", { name: /send/i })
+    await user.click(sendButton)
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it("shows a stop button while streaming", () => {
+    render(
+      <MemoryRouter>
+        <Composer onSend={() => {}} isStreaming onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByRole("button", { name: /stop/i })).toBeInTheDocument()
+  })
+
+  it("shows a thumbnail after attaching an image file", async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={() => {}} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    const file = new File(["fake-image-bytes"], "photo.png", { type: "image/png" })
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(fileInput, file)
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /remove photo.png/i })).toBeInTheDocument()
+    })
+  })
+
+  it("allows sending an image with no text", async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={onSend} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    const file = new File(["fake-image-bytes"], "photo.png", { type: "image/png" })
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(fileInput, file)
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /remove photo.png/i })).toBeInTheDocument()
+    })
+
+    // wait for the debounced compression pass to settle before sending
+    await new Promise((resolve) => setTimeout(resolve, 400))
+
+    const sendButton = screen.getByRole("button", { name: /send/i })
+    await user.click(sendButton)
+
+    await waitFor(
+      () => {
+        expect(onSend).toHaveBeenCalledTimes(1)
+      },
+      { timeout: 3000 }
+    )
+    const [text, parts] = onSend.mock.calls[0]
+    expect(text).toBe("")
+    expect(parts).toHaveLength(1)
+    expect(parts[0].type).toBe("image")
+  })
+})

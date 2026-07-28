@@ -7,9 +7,7 @@
 
 [Why An Chat](#why-an-chat) • [Features](#features) • [Getting started](#getting-started) • [Configuring an endpoint](#configuring-an-endpoint) • [Deploying your own](#deploying-your-own)
 
-<!-- TODO: main screenshot, generated via Playwright. e.g.:
 <img src="./docs/images/screenshot.png" alt="An Chat screenshot" width="800" />
--->
 
 </div>
 
@@ -29,7 +27,7 @@ An Chat is a client-side application. It has no backend of its own; it calls you
 
 Editing a message (either role) or regenerating a response creates a new branch rather than overwriting the previous one. Prior branches remain navigable.
 
-<!-- TODO: screenshot of branch navigation UI -->
+<img src="./docs/images/branching.png" alt="Branch navigation UI showing a sibling switcher between alternate responses" width="700" />
 
 ### Prompt continuation
 
@@ -39,7 +37,7 @@ Any assistant message can be extended in place, regardless of whether it was cut
 
 A message can include multiple image attachments. Each attachment has an independent preview showing compression settings (max dimension, quality) and the resulting file size before sending.
 
-<!-- TODO: screenshot of multi-image attachment + compression preview dialog -->
+<img src="./docs/images/compression-preview.png" alt="File preview dialog showing per-attachment compression sliders and resulting file size" width="700" />
 
 ### Auto-retry
 

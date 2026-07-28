@@ -1,0 +1,223 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { http, HttpResponse } from "msw"
+import { setupServer } from "msw/node"
+
+import { OpenAiCompatibleClient, fetchModels } from "@/lib/llm/openai-compatible-client"
+import type { ChatCompletionRequest } from "@/lib/llm/types"
+
+const BASE_URL = "http://fake-server.test/v1"
+
+function sseChunk(payload: object) {
+  return `data: ${JSON.stringify(payload)}\n\n`
+}
+
+const server = setupServer()
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+describe("OpenAiCompatibleClient", () => {
+  it("builds the request with the correct URL, headers, and body", async () => {
+    let capturedRequest: Request | null = null
+    let capturedBody: unknown = null
+
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, async ({ request }) => {
+        capturedRequest = request
+        capturedBody = await request.json()
+        return new HttpResponse(
+          sseChunk({ choices: [{ delta: { content: "hi" } }] }) + "data: [DONE]\n\n",
+          { headers: { "Content-Type": "text/event-stream" } }
+        )
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const request: ChatCompletionRequest = {
+      baseUrl: BASE_URL,
+      apiKey: "secret-key",
+      model: "test-model",
+      messages: [{ role: "user", content: "Hello" }],
+    }
+
+    const controller = new AbortController()
+    const deltas = []
+    for await (const delta of client.streamChatCompletion(request, { signal: controller.signal })) {
+      deltas.push(delta)
+    }
+
+    expect(capturedRequest).not.toBeNull()
+    expect(capturedRequest!.headers.get("Authorization")).toBe("Bearer secret-key")
+    expect(capturedBody).toMatchObject({
+      model: "test-model",
+      messages: [{ role: "user", content: "Hello" }],
+      stream: true,
+    })
+    expect(deltas.some((d) => d.type === "delta" && d.content === "hi")).toBe(true)
+    expect(deltas.some((d) => d.type === "done")).toBe(true)
+  })
+
+  it("parses multiple SSE chunks in order and stops on [DONE]", async () => {
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, () => {
+        const body =
+          sseChunk({ choices: [{ delta: { content: "Hello" } }] }) +
+          sseChunk({ choices: [{ delta: { content: " world" } }] }) +
+          "data: [DONE]\n\n"
+        return new HttpResponse(body, { headers: { "Content-Type": "text/event-stream" } })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    const deltas = []
+    for await (const delta of client.streamChatCompletion(
+      { baseUrl: BASE_URL, model: "m", messages: [] },
+      { signal: controller.signal }
+    )) {
+      deltas.push(delta)
+    }
+
+    const contentDeltas = deltas.filter((d) => d.type === "delta").map((d) => d.content)
+    expect(contentDeltas).toEqual(["Hello", " world"])
+    expect(deltas.at(-1)?.type).toBe("done")
+  })
+
+  it("yields finishReason from the final chunk", async () => {
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, () => {
+        const body = sseChunk({
+          choices: [{ delta: {}, finish_reason: "stop" }],
+        })
+        return new HttpResponse(body, { headers: { "Content-Type": "text/event-stream" } })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    const deltas = []
+    for await (const delta of client.streamChatCompletion(
+      { baseUrl: BASE_URL, model: "m", messages: [] },
+      { signal: controller.signal }
+    )) {
+      deltas.push(delta)
+    }
+
+    const done = deltas.find((d) => d.type === "done")
+    expect(done?.finishReason).toBe("stop")
+  })
+
+  it("yields an error delta on a non-ok response", async () => {
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, () => {
+        return new HttpResponse("server error", { status: 500 })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    const deltas = []
+    for await (const delta of client.streamChatCompletion(
+      { baseUrl: BASE_URL, model: "m", messages: [] },
+      { signal: controller.signal }
+    )) {
+      deltas.push(delta)
+    }
+
+    expect(deltas).toHaveLength(1)
+    expect(deltas[0].type).toBe("error")
+  })
+
+  it("omits Authorization header when no API key is provided", async () => {
+    let capturedRequest: Request | null = null
+
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, async ({ request }) => {
+        capturedRequest = request
+        return new HttpResponse("data: [DONE]\n\n", {
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    for await (const _ of client.streamChatCompletion(
+      { baseUrl: BASE_URL, model: "m", messages: [] },
+      { signal: controller.signal }
+    )) {
+      // drain
+    }
+
+    expect(capturedRequest!.headers.get("Authorization")).toBeNull()
+  })
+
+  it("sends multimodal content as image_url parts", async () => {
+    let capturedBody: unknown = null
+
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, async ({ request }) => {
+        capturedBody = await request.json()
+        return new HttpResponse("data: [DONE]\n\n", {
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    const request: ChatCompletionRequest = {
+      baseUrl: BASE_URL,
+      model: "vision-model",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is this?" },
+            { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+          ],
+        },
+      ],
+    }
+
+    for await (const _ of client.streamChatCompletion(request, { signal: controller.signal })) {
+      // drain
+    }
+
+    expect(capturedBody).toMatchObject({
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is this?" },
+            { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+          ],
+        },
+      ],
+    })
+  })
+})
+
+describe("fetchModels", () => {
+  it("returns model ids from the /models endpoint", async () => {
+    server.use(
+      http.get(`${BASE_URL}/models`, () => {
+        return HttpResponse.json({ data: [{ id: "model-a" }, { id: "model-b" }] })
+      })
+    )
+
+    const models = await fetchModels(BASE_URL)
+    expect(models).toEqual([{ id: "model-a" }, { id: "model-b" }])
+  })
+
+  it("throws when the endpoint responds with an error status", async () => {
+    server.use(
+      http.get(`${BASE_URL}/models`, () => {
+        return new HttpResponse(null, { status: 404 })
+      })
+    )
+
+    await expect(fetchModels(BASE_URL)).rejects.toThrow()
+  })
+})

@@ -1,0 +1,84 @@
+import { nanoid } from "nanoid"
+
+import { db } from "@/lib/db/schema"
+import type { Conversation, Message } from "@/lib/db/schema"
+
+export async function createConversation(title = "New chat"): Promise<Conversation> {
+  const now = Date.now()
+  const conversation: Conversation = {
+    id: nanoid(),
+    title,
+    createdAt: now,
+    updatedAt: now,
+    activeLeafId: null,
+    endpointConfigId: null,
+    retryFilterId: null,
+  }
+  await db.conversations.add(conversation)
+  return conversation
+}
+
+export async function listConversations(): Promise<Conversation[]> {
+  return db.conversations.orderBy("updatedAt").reverse().toArray()
+}
+
+export async function getConversation(id: string): Promise<Conversation | undefined> {
+  return db.conversations.get(id)
+}
+
+export async function updateConversation(id: string, changes: Partial<Conversation>): Promise<void> {
+  await db.conversations.update(id, { ...changes, updatedAt: Date.now() })
+}
+
+export async function renameConversation(id: string, title: string): Promise<void> {
+  await updateConversation(id, { title })
+}
+
+export async function duplicateConversation(id: string): Promise<Conversation> {
+  const source = await db.conversations.get(id)
+  if (!source) {
+    throw new Error(`Conversation ${id} not found`)
+  }
+
+  const sourceMessages = await db.messages.where("conversationId").equals(id).toArray()
+
+  const now = Date.now()
+  const newConversationId = nanoid()
+  const idMap = new Map<string, string>()
+
+  for (const message of sourceMessages) {
+    idMap.set(message.id, nanoid())
+  }
+
+  const newMessages: Message[] = sourceMessages.map((message) => ({
+    ...message,
+    id: idMap.get(message.id)!,
+    conversationId: newConversationId,
+    parentId: message.parentId ? (idMap.get(message.parentId) ?? null) : null,
+  }))
+
+  const newConversation: Conversation = {
+    ...source,
+    id: newConversationId,
+    title: `${source.title} (copy)`,
+    createdAt: now,
+    updatedAt: now,
+    activeLeafId: source.activeLeafId ? (idMap.get(source.activeLeafId) ?? null) : null,
+  }
+
+  await db.transaction("rw", db.conversations, db.messages, async () => {
+    await db.conversations.add(newConversation)
+    if (newMessages.length > 0) {
+      await db.messages.bulkAdd(newMessages)
+    }
+  })
+
+  return newConversation
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  await db.transaction("rw", db.conversations, db.messages, async () => {
+    await db.messages.where("conversationId").equals(id).delete()
+    await db.conversations.delete(id)
+  })
+}

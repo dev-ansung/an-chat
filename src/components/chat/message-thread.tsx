@@ -1,0 +1,68 @@
+import {
+  MessageScrollerProvider,
+  MessageScroller,
+  MessageScrollerViewport,
+  MessageScrollerContent,
+  MessageScrollerItem,
+} from "@/components/ui/message-scroller"
+import { MessageRow } from "@/components/chat/message-row"
+import type { BranchMessage } from "@/hooks/use-active-branch"
+
+interface MessageThreadProps {
+  branch: BranchMessage[]
+  editingId: string | null
+  onStartEdit: (messageId: string) => void
+  onSaveEdit: (messageId: string, text: string) => void
+  onDiscardEdit: () => void
+  onDelete: (messageId: string) => void
+  onRegenerate: (messageId: string) => void
+  onContinue: (messageId: string) => void
+  onPrevBranch: (messageId: string) => void
+  onNextBranch: (messageId: string) => void
+}
+
+export function MessageThread({
+  branch,
+  editingId,
+  onStartEdit,
+  onSaveEdit,
+  onDiscardEdit,
+  onDelete,
+  onRegenerate,
+  onContinue,
+  onPrevBranch,
+  onNextBranch,
+}: MessageThreadProps) {
+  return (
+    <MessageScrollerProvider autoScroll>
+      <MessageScroller className="flex-1">
+        <MessageScrollerViewport>
+          <MessageScrollerContent className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+            {branch.map(({ message, siblingIndex, siblingTotal }) => (
+              <MessageScrollerItem
+                key={message.id}
+                messageId={message.id}
+                scrollAnchor={message.role === "user"}
+              >
+                <MessageRow
+                  message={message}
+                  isEditing={editingId === message.id}
+                  onStartEdit={onStartEdit}
+                  onSaveEdit={onSaveEdit}
+                  onDiscardEdit={onDiscardEdit}
+                  onDelete={onDelete}
+                  onRegenerate={message.role === "assistant" ? onRegenerate : undefined}
+                  onContinue={message.role === "assistant" ? onContinue : undefined}
+                  siblingIndex={siblingIndex}
+                  siblingTotal={siblingTotal}
+                  onPrevBranch={onPrevBranch}
+                  onNextBranch={onNextBranch}
+                />
+              </MessageScrollerItem>
+            ))}
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+      </MessageScroller>
+    </MessageScrollerProvider>
+  )
+}

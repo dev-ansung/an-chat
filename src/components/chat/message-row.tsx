@@ -1,0 +1,271 @@
+import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
+import { toast } from "sonner"
+import {
+  GaugeIcon,
+  HashIcon,
+  ClockIcon,
+  OctagonIcon,
+  RefreshCwIcon,
+  ShareIcon,
+  GitBranchIcon,
+  CopyIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react"
+
+import type { Message as DbMessage } from "@/lib/db/schema"
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageFooter,
+} from "@/components/ui/message"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
+import { BranchSwitcher } from "@/components/chat/branch-switcher"
+import { EditMessageForm } from "@/components/chat/edit-message-form"
+import { ContinueButton } from "@/components/chat/continue-button"
+
+function StatPill({
+  icon: Icon,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  children: React.ReactNode
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
+      <Icon className="size-3.5" />
+      {children}
+    </span>
+  )
+}
+
+function ActionButton({
+  icon: Icon,
+  label,
+  onClick,
+  active,
+  disabled,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  onClick?: () => void
+  active?: boolean
+  disabled?: boolean
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant={active ? "secondary" : "ghost"}
+            size="icon"
+            className="size-7 text-muted-foreground"
+            aria-label={label}
+            onClick={onClick}
+            disabled={disabled}
+          >
+            <Icon className="size-4" />
+          </Button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+function getText(message: DbMessage): string {
+  return message.content
+    .filter((part) => part.type === "text")
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join("")
+}
+
+function formatStats(message: DbMessage) {
+  const tokens = message.tokenCount
+  const timeMs = message.generationTimeMs
+  const speed = message.tokensPerSecond
+  const stopReason = message.finishReason
+
+  const items: { icon: React.ComponentType<{ className?: string }>; label: string }[] = []
+  if (speed != null) {
+    items.push({ icon: GaugeIcon, label: `${speed.toFixed(2)} tok/sec` })
+  }
+  if (tokens != null) {
+    items.push({ icon: HashIcon, label: `${tokens} tokens` })
+  }
+  if (timeMs != null) {
+    items.push({ icon: ClockIcon, label: `${(timeMs / 1000).toFixed(2)}s` })
+  }
+  if (stopReason) {
+    items.push({ icon: OctagonIcon, label: `Stop reason: ${stopReason}` })
+  }
+  return items
+}
+
+interface MessageRowProps {
+  message: DbMessage
+  isEditing?: boolean
+  onStartEdit?: (messageId: string) => void
+  onSaveEdit?: (messageId: string, text: string) => void
+  onDiscardEdit?: () => void
+  onDelete?: (messageId: string) => void
+  onRegenerate?: (messageId: string) => void
+  onContinue?: (messageId: string) => void
+  siblingIndex?: number
+  siblingTotal?: number
+  onPrevBranch?: (messageId: string) => void
+  onNextBranch?: (messageId: string) => void
+}
+
+export function MessageRow({
+  message,
+  isEditing,
+  onStartEdit,
+  onSaveEdit,
+  onDiscardEdit,
+  onDelete,
+  onRegenerate,
+  onContinue,
+  siblingIndex = 1,
+  siblingTotal = 1,
+  onPrevBranch,
+  onNextBranch,
+}: MessageRowProps) {
+  const text = getText(message)
+  const hasImage = message.content.some((part) => part.type === "image")
+  const stats = formatStats(message)
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success("Copied to clipboard")
+    } catch {
+      toast.error("Failed to copy")
+    }
+  }
+
+  return (
+    <Message align={message.role === "user" ? "end" : "start"}>
+      {message.role === "assistant" && (
+        <MessageAvatar>
+          <Avatar>
+            <AvatarFallback>AI</AvatarFallback>
+          </Avatar>
+        </MessageAvatar>
+      )}
+      <MessageContent className={isEditing ? "w-full" : undefined}>
+        {hasImage && (
+          <div data-slot="message-attachment" className="mb-2 flex flex-wrap gap-2">
+            {message.content
+              .filter((part) => part.type === "image")
+              .map((part, index) =>
+                part.type === "image" ? (
+                  <img
+                    key={index}
+                    src={`data:${part.mimeType};base64,${part.base64}`}
+                    alt=""
+                    className="size-32 rounded-2xl object-cover"
+                  />
+                ) : null
+              )}
+          </div>
+        )}
+
+        {isEditing ? (
+          <EditMessageForm
+            model={message.role === "assistant" ? message.model : undefined}
+            initialText={text}
+            onSave={(newText) => onSaveEdit?.(message.id, newText)}
+            onDiscard={() => onDiscardEdit?.()}
+          />
+        ) : (
+          <>
+            {message.role === "user" ? (
+              text ? (
+                <Bubble variant="default" align="end">
+                  <BubbleContent className="whitespace-pre-line">{text}</BubbleContent>
+                </Bubble>
+              ) : hasImage ? null : (
+                <div
+                  data-slot="message-empty"
+                  className="w-fit rounded-full bg-muted px-4 py-2 text-sm text-muted-foreground italic"
+                >
+                  No message content
+                </div>
+              )
+            ) : (
+              <>
+                {message.model && <div className="text-xs text-muted-foreground">{message.model}</div>}
+                <div
+                  className="text-sm leading-relaxed
+                    [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
+                    [&_p]:my-2
+                    [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:border-b [&_h1]:pb-2
+                    [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:border-b [&_h2]:pb-2
+                    [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:text-base [&_h3]:font-semibold
+                    [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5
+                    [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5
+                    [&_li]:my-0.5
+                    [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em]
+                    [&_strong]:font-semibold"
+                >
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+                </div>
+              </>
+            )}
+
+            {message.role === "assistant" && stats.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {stats.map((stat, index) => (
+                  <StatPill key={index} icon={stat.icon}>
+                    {stat.label}
+                  </StatPill>
+                ))}
+              </div>
+            )}
+
+            <MessageFooter className="mt-1 gap-0.5">
+              <BranchSwitcher
+                index={siblingIndex}
+                total={siblingTotal}
+                onPrevious={() => onPrevBranch?.(message.id)}
+                onNext={() => onNextBranch?.(message.id)}
+              />
+              {message.role === "assistant" && (
+                <ActionButton
+                  icon={RefreshCwIcon}
+                  label="Regenerate"
+                  onClick={() => onRegenerate?.(message.id)}
+                  disabled={!onRegenerate}
+                />
+              )}
+              {message.role === "assistant" && (
+                <ContinueButton onClick={() => onContinue?.(message.id)} disabled={!onContinue} />
+              )}
+              {text && <ActionButton icon={ShareIcon} label="Share" disabled />}
+              <ActionButton icon={GitBranchIcon} label="Branch chat after this message" disabled />
+              <ActionButton icon={CopyIcon} label="Copy" onClick={handleCopy} />
+              <ActionButton
+                icon={PencilIcon}
+                label="Edit"
+                onClick={() => onStartEdit?.(message.id)}
+                disabled={!onStartEdit}
+              />
+              <ActionButton
+                icon={Trash2Icon}
+                label="Delete"
+                onClick={() => onDelete?.(message.id)}
+                disabled={!onDelete}
+              />
+            </MessageFooter>
+          </>
+        )}
+      </MessageContent>
+    </Message>
+  )
+}
