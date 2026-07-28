@@ -23,7 +23,7 @@ interface Message {
   content: MessageContentPart[];
   createdAt: number;
   status: "complete" | "streaming" | "error" | "aborted";
-  finishReason: "stop" | "length" | "content_filter" | "aborted" | null; // "length" enables continuation
+  finishReason: "stop" | "length" | "content_filter" | "aborted" | null; // metadata only - continuation is always available regardless of this value
   model: string | null;
   retryCount: number;
   deletedAt: number | null;   // soft delete, enables redo
