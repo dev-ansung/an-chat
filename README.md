@@ -1,21 +1,27 @@
-# React + TypeScript + Vite + shadcn/ui
+# An Chat
 
-This is a template for a new Vite project with React, TypeScript, and shadcn/ui.
+## Features
 
-## Adding components
+- support local llm endpoint eg. llm studio
+- support prompt continuation
+- support image input (auto configurable compression and base64 encoding)
+- support chat branching
+- support chat delete/redo
+- support auto retry on timeout/unwanted response(regex filter)
 
-To add components to your app, run the following command:
+## Skills
+
+- npx skills add dev-ansung/an-skills --skill shadcn
+- npx skills add https://github.com/openai/skills --skill chatgpt-apps
+
+## endpoint usage example
 
 ```bash
-npx shadcn@latest add button
-```
-
-This will place the ui components in the `src/components` directory.
-
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button"
+curl http://localhost:1234/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "qwen/qwen3.5-4b",
+    "system_prompt": "You answer only in rhymes.",
+    "input": "What is your favorite color?"
+}'
 ```
