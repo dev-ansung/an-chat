@@ -4,7 +4,7 @@ You are implementing `an-chat` end to end, unattended. There is no human availab
 
 ## Before you start
 
-1. **Read `PLAN.md` in full.** It is the architecture reference: data model, LLM client design, retry/regex subsystem, continuation, image input, UI structure, settings surface, and testing strategy. This file (`INSTRUCTIONS.md`) tells you *how to execute* that plan, in what order, and how to know when each step is actually done. PLAN.md tells you *what to build*.
+1. **Read `PLAN.md` and `MODEL.md` in full.** PLAN.md is the architecture reference: LLM client design, retry/regex subsystem, continuation, image input, UI structure, settings surface, and testing strategy. MODEL.md is the data model reference: the full Dexie schema and tree-based branching design, extracted out of PLAN.md into its own file. This file (`INSTRUCTIONS.md`) tells you *how to execute* that plan, in what order, and how to know when each step is actually done. PLAN.md and MODEL.md tell you *what to build*.
 2. **`src/App.tsx` currently contains a hardcoded UI mockup** — no Dexie, no LLM client, no routing, no real state. It exists only as a visual reference for design decisions that are already fully described in PLAN.md §7 and §7a (message layout, action buttons, composer layout, settings tabs, etc.). You do not need to read `src/App.tsx` to understand those decisions — PLAN.md's prose is the authoritative, complete description. You **will** replace `src/App.tsx` entirely during Phase 2 with the real app shell; do not try to preserve or incrementally evolve the mockup's code, and do not treat its current file structure as load-bearing.
 3. **Check current repo state before assuming a clean slate.** Run `git status` and `git log --oneline -10`. If `package.json` already lists dependencies described in PLAN.md §1, or `src/components/ui/` already has shadcn components installed, skip re-running those install steps — verify what's present with `ls`/`cat package.json` rather than blindly re-running `npx shadcn add` or `npm install` for things that already exist.
 4. **The repo is not connected to a GitHub remote.** Skip any step that assumes `origin` exists (e.g. don't try to trigger GitHub Actions by pushing) unless a remote is already configured — check with `git remote -v` first. If there's no remote, still write `.github/workflows/deploy.yml` as specified (Phase 6) — just don't expect it to run.
@@ -41,7 +41,7 @@ Do not proceed to the next phase if any of these fail.
 2. Run `npx shadcn@latest info --json` and note the actual `isSrcDir`/`aliases` values. Use these — not assumptions — for every subsequent file path.
 3. Install remaining dependencies listed in PLAN.md §1 (router, Dexie, image compression, markdown, etc.) and shadcn components listed there, skipping anything already present.
 4. Install and configure the test stack from PLAN.md §8: Vitest, Testing Library, `fake-indexeddb`, `msw`. Create `vitest.setup.ts` importing `fake-indexeddb/auto`. Add `"test": "vitest run"` and `"test:watch": "vitest"` to `package.json`.
-5. Create `src/lib/db/schema.ts` with the Dexie schema from PLAN.md §2 (`Conversation`, `Message`, `EndpointConfig`, `RetryFilterConfig` interfaces, the Dexie class, and the `[conversationId+parentId]` compound index). Leave `lib/db/messages.ts`, `conversations.ts`, `settings.ts` as empty modules with only their exported function signatures (no implementation yet) — implementation starts in Phase 2.
+5. Create `src/lib/db/schema.ts` with the Dexie schema from MODEL.md (`Conversation`, `Message`, `EndpointConfig`, `RetryFilterConfig` interfaces, the Dexie class, and the `[conversationId+parentId]` compound index). Leave `lib/db/messages.ts`, `conversations.ts`, `settings.ts` as empty modules with only their exported function signatures (no implementation yet) — implementation starts in Phase 2.
 6. Set up routing scaffolding: `HashRouter` in `main.tsx`, empty `pages/Home.tsx` and `pages/Conversation.tsx` stubs.
 
 **Phase 1 gate:** universal gate only (no feature tests yet — an empty `npm run test` pass is fine as long as the command itself succeeds).
@@ -52,7 +52,7 @@ Do not proceed to the next phase if any of these fail.
 
 **Goal:** a working, non-branching chat client against a real OpenAI-compatible endpoint. This is the first phase that produces a usable app.
 
-Build, per PLAN.md §2, §3, §7, §7a:
+Build, per MODEL.md and PLAN.md §3, §7, §7a:
 
 1. `lib/db/conversations.ts` and `lib/db/messages.ts` — linear-only subset: `appendMessage`, `getPathToLeaf`, basic conversation CRUD (create, list, update `activeLeafId`). Full tree operations (edit/regenerate/siblings) come in Phase 3 — don't build them yet, but don't design the schema in a way that blocks them either (the schema from Phase 1 already supports this).
 2. `lib/llm/types.ts` and `lib/llm/openai-compatible-client.ts` — the `LlmClient` interface and its fetch/SSE implementation, exactly as described in PLAN.md §3. No retry wrapper yet (Phase 5).
@@ -78,7 +78,7 @@ Build, per PLAN.md §2, §3, §7, §7a:
 
 ## Phase 3 — Branching, delete/redo, inline edit
 
-**Goal:** full message-tree functionality per PLAN.md §2's tree operations and §7's Inline edit mode / branch-switcher / Delete-with-undo descriptions.
+**Goal:** full message-tree functionality per MODEL.md's tree operations and PLAN.md §7's Inline edit mode / branch-switcher / Delete-with-undo descriptions.
 
 1. Complete `lib/db/messages.ts`: `getSiblings`, `editMessage` (new sibling, not mutation), `regenerateMessage`, `deleteMessageAndDescendants` (soft-delete subtree, reassign `activeLeafId` if needed), `restoreDeletedSubtree`, `setActiveLeaf`.
 2. `components/chat/branch-switcher.tsx` — "< n/m >" control wired to `getSiblings`/`setActiveLeaf`, rendered in `message-row.tsx`'s action row per PLAN.md §7.

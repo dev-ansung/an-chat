@@ -128,54 +128,7 @@ an-chat/
 
 ## 2. Data model (Dexie/IndexedDB)
 
-Use **Dexie.js** rather than raw IndexedDB - it gives promise-based transactions, declarative schema versioning, and (via `dexie-react-hooks`' `useLiveQuery`) reactive queries without hand-rolling a pub/sub layer. This matters because branching requires compound-index queries (siblings under a parent) that are painful to hand-write correctly against raw IndexedDB, especially with concurrent writes during streaming.
-
-**Tree-based messages**: each message has a `parentId`; a conversation is a tree, branches are just alternate children of the same parent. The conversation stores only `activeLeafId` - the path from root to that leaf (walked via `parentId`) is the currently displayed thread. Edit/regenerate/branch/delete/redo all reduce to two primitives: create a new node, and move the active-leaf pointer.
-
-```ts
-// lib/db/schema.ts
-interface Conversation {
-  id: string; title: string; createdAt: number; updatedAt: number;
-  activeLeafId: string | null;
-  endpointConfigId: string | null;
-  retryFilterId: string | null;
-}
-
-type MessageContentPart =
-  | { type: "text"; text: string }
-  | { type: "image"; mimeType: string; base64: string; width: number; height: number };
-
-interface Message {
-  id: string; conversationId: string; parentId: string | null;
-  role: "system" | "user" | "assistant";
-  content: MessageContentPart[];
-  createdAt: number;
-  status: "complete" | "streaming" | "error" | "aborted";
-  finishReason: "stop" | "length" | "content_filter" | "aborted" | null; // "length" enables continuation
-  model: string | null;
-  retryCount: number;
-  deletedAt: number | null;   // soft delete, enables redo
-}
-
-interface EndpointConfig {
-  id: string; name: string; baseUrl: string; apiKey: string | null;
-  defaultModel: string | null; isDefault: boolean;
-}
-
-interface RetryFilterConfig {
-  id: string; name: string; pattern: string; flags: string;
-  maxAttempts: number; backoffBaseMs: number; backoffMultiplier: number;
-  timeoutMs: number; isDefault: boolean;
-}
-```
-
-Dexie schema uses a `[conversationId+parentId]` compound index for fast sibling lookups (needed constantly for the branch-switcher UI). Images are stored as base64 directly in `Message.content` - fine for a local single-user tool; revisit as a separate Blob-keyed table only if payload size becomes a real problem.
-
-Soft-delete (`deletedAt`) rather than hard delete: "redo" = un-soft-delete. UI queries always filter `deletedAt == null`.
-
-**Core tree operations** (`lib/db/messages.ts`): `appendMessage`, `getPathToLeaf`, `getSiblings`, `editMessage` (creates a new sibling, doesn't mutate), `regenerateMessage` (new assistant sibling), `deleteMessageAndDescendants` (soft-delete subtree, reassign `activeLeafId` if needed), `restoreDeletedSubtree`, `setActiveLeaf`.
-
-Design rationale: edit/regenerate create new siblings rather than mutating, matching the ChatGPT tree model - nothing is destructively overwritten, so branch navigation always has real history.
+See [MODEL.md](./MODEL.md) for the full Dexie schema (`Conversation`, `Message`, `EndpointConfig`, `RetryFilterConfig`), the tree-based branching design, and the core tree operations (`appendMessage`, `getPathToLeaf`, `getSiblings`, `editMessage`, `regenerateMessage`, `deleteMessageAndDescendants`, `restoreDeletedSubtree`, `setActiveLeaf`). References to "§2" elsewhere in this document mean MODEL.md.
 
 ## 3. LLM client
 
@@ -226,7 +179,7 @@ Mechanism: resend the full path-to-leaf, with the existing assistant text append
 
 Compression happens client-side in the composer before anything touches IndexedDB or the network - `lib/image/compress.ts`, using `browser-image-compression` (handles EXIF orientation and web-worker offload, reducing implementation risk versus hand-rolled canvas code). Configurable defaults in settings: max dimension (default ~1568px, matching common vision-model tile limits), quality (default 0.8), with an "original/no compression" escape hatch.
 
-**Multiple simultaneous attachments** (validated in the mockup): the composer holds an array of pending attachments, not a single optional one - each independently tracks its own file, preview URLs, and compression settings (`maxDimension`/`quality`). Attachments render as a wrapping row of thumbnails above the textarea; each has its own remove ("x") button. Repeated use of "Attach file"/"Attach image" appends to the array rather than replacing it. A sent message's `MessageContentPart[]` array (§2) naturally already supports multiple `{type: "image", ...}` entries, so no data-model change is needed here - this was purely a composer-UI and pending-attachment-state gap, now closed.
+**Multiple simultaneous attachments** (validated in the mockup): the composer holds an array of pending attachments, not a single optional one - each independently tracks its own file, preview URLs, and compression settings (`maxDimension`/`quality`). Attachments render as a wrapping row of thumbnails above the textarea; each has its own remove ("x") button. Repeated use of "Attach file"/"Attach image" appends to the array rather than replacing it. A sent message's `MessageContentPart[]` array (MODEL.md) naturally already supports multiple `{type: "image", ...}` entries, so no data-model change is needed here - this was purely a composer-UI and pending-attachment-state gap, now closed.
 
 **Per-attachment File Preview dialog** (design AND compression logic both validated end-to-end in the mockup, against a real 522KB demo PNG (`public/cat.png`) - not a mocked estimate): clicking an attachment's thumbnail in the composer opens a `Dialog` titled "File Preview" scoped to *that* attachment - showing its compressed-preview image alongside two `Slider` controls - max dimension (256-4032px) and quality (10-100%) - wired directly to `imageCompression()` from `browser-image-compression` (`maxWidthOrHeight`, `initialQuality`, `useWebWorker: true`), debounced ~200ms after the last slider move so a real compression pass doesn't run on every pixel of drag. The dialog shows true original size, a "compressing..." state while the debounced call is in flight, and the true compressed size/preview once it resolves - this is the actual algorithm the real send path uses, not an approximation, so `lib/image/compress.ts` should be a thin wrapper around the same `imageCompression()` call the mockup already proved out, not a reimplementation. Sliders initialize from the global default (§7a Generation defaults) but only affect the one attachment being previewed unless the user also updates the default. Output format in the mockup is fixed to JPEG (`fileType: "image/jpeg"`) for a consistent size comparison; the real implementation should preserve this as the default but respect the source format for images that benefit from it (e.g. keep PNG for images with transparency) - a nuance not yet handled in the mockup.
 
@@ -238,14 +191,14 @@ UI: three ways to attach an image, all funneling into the same compression pipel
 
 Built on the shadcn chat primitives (see `npx shadcn@latest docs message-scroller message bubble attachment marker` for reference) - don't hand-roll scroll containers or bubbles:
 
-- **Sidebar**: `Sidebar` + conversation list (`useLiveQuery` on `conversations` ordered by `updatedAt`), new-chat button. Each row gets a hover-revealed `SidebarMenuAction` ("..." button, `showOnHover`) opening a `DropdownMenu` (design validated in the mockup) with three actions only - **Rename**, **Duplicate**, **Delete** - deliberately excluding Export and "Reveal in Finder" from the LM Studio reference this was modeled on (Export is planned for later, Reveal in Finder doesn't apply to a web app). Rename swaps the row's `SidebarMenuButton` for an inline `Input` (autofocus, commit on Enter/blur, cancel on Escape) rather than a separate dialog. Duplicate clones a conversation (title suffixed "(copy)") and inserts it directly below the source in the list - for the real implementation this means deep-copying the message tree (§2) under a new `conversationId`, not just the `Conversation` row. Delete is destructive-styled (`DropdownMenuItem variant="destructive"`) and removes the row immediately - no confirmation dialog for now, consistent with the app's message-level soft-delete/undo-toast pattern described later in this section rather than a blocking confirm. (Unlike message delete, conversation delete here is a hard delete of the `Conversation` row and its message tree - no undo toast for this one, since undoing a whole-conversation delete would mean keeping soft-deleted conversations around indefinitely; revisit if this turns out to be needed.)
+- **Sidebar**: `Sidebar` + conversation list (`useLiveQuery` on `conversations` ordered by `updatedAt`), new-chat button. Each row gets a hover-revealed `SidebarMenuAction` ("..." button, `showOnHover`) opening a `DropdownMenu` (design validated in the mockup) with three actions only - **Rename**, **Duplicate**, **Delete** - deliberately excluding Export and "Reveal in Finder" from the LM Studio reference this was modeled on (Export is planned for later, Reveal in Finder doesn't apply to a web app). Rename swaps the row's `SidebarMenuButton` for an inline `Input` (autofocus, commit on Enter/blur, cancel on Escape) rather than a separate dialog. Duplicate clones a conversation (title suffixed "(copy)") and inserts it directly below the source in the list - for the real implementation this means deep-copying the message tree (MODEL.md) under a new `conversationId`, not just the `Conversation` row. Delete is destructive-styled (`DropdownMenuItem variant="destructive"`) and removes the row immediately - no confirmation dialog for now, consistent with the app's message-level soft-delete/undo-toast pattern described later in this section rather than a blocking confirm. (Unlike message delete, conversation delete here is a hard delete of the `Conversation` row and its message tree - no undo toast for this one, since undoing a whole-conversation delete would mean keeping soft-deleted conversations around indefinitely; revisit if this turns out to be needed.)
 - **Thread view** (`pages/Conversation.tsx`, routed at `/c/:conversationId`): `MessageScrollerProvider autoScroll` → `MessageScroller` → `MessageScrollerViewport` → `MessageScrollerContent`, mapping the active-branch path (from `use-active-branch.ts`, computed via `getPathToLeaf`) into `MessageScrollerItem` + `Message` rows. `align="end"` for user, `"start"` for assistant.
 - **`message-row.tsx`** (design validated in the static mockup at `src/App.tsx` - see note below): renders content parts (markdown via `react-markdown`+`remark-gfm` for text, `Attachment` for images).
   - **User messages**: rendered in a `Bubble` (`variant="default"`, `align="end"`) - a colored surface, right-aligned.
   - **Assistant messages**: rendered markdown (`react-markdown`+`remark-gfm`, headers/lists/bold/inline-code styled via targeted Tailwind child selectors, not the `@tailwindcss/typography` plugin - not installed, and one extra dependency isn't worth it for a handful of element styles), no bubble surface, left-aligned, matching LM Studio's own chat UI (model name label above the response text, no background color) - this is a deliberate deviation from generic shadcn chat examples that bubble every message.
   - **Stats row** (assistant only, below the content, above the footer): pill-style badges (`rounded-full bg-muted`) showing generation speed (tok/sec), token count, generation time, and stop reason - one `StatPill` component parameterized by icon + label, sourced from the response metadata the LLM client already captures (tokens/sec and timing from stream deltas, stop reason from `finishReason`).
-  - **Action row** (`MessageFooter`, both roles): branch-switcher chevrons + "n/m" counter (assistant only, when siblings exist), then icon-only `ActionButton`s - Regenerate (assistant only), Continue (assistant only, always present - not conditional on `finishReason`, see §5), Share, Branch-from-here (forks a new conversation rooted at this message), Copy, Edit, Delete. Every `ActionButton` wraps its icon in `Tooltip`/`TooltipTrigger`/`TooltipContent` showing the action label on hover (Base UI's `render` prop composition, not `asChild`) - requires `TooltipProvider` wrapping the app root in `main.tsx`. Edit is available on **both** user and assistant messages (editing an assistant message also creates a new branch, same mechanism as editing a user message - see §2's `editMessage`).
-  - **Inline edit mode** (design validated in the mockup, `EditMessageForm`): clicking Edit swaps the message's rendered content (bubble/markdown + stats + action row) in place for a focused `InputGroupTextarea` with a blue focus ring, pre-filled with the current text and cursor at the start. Below it: "Discard (Esc)" (secondary button) and "Save (⌘Enter)" (primary button), both also bound as keyboard shortcuts on the textarea (`Escape` discards, `Cmd/Ctrl+Enter` saves). Only one message is editable at a time (single `editingId` piece of state at the thread-view level, not per-message). **Edit always shows raw source, never rendered output** - the textarea is pre-filled from the message's stored raw text (`Message.content`'s text part, e.g. `"# Header\n\ncontent"`), not from anything derived by `ReactMarkdown`; this matters because markdown assistant messages must be editable as markdown, not as their rendered HTML. Saving calls `editMessage` (§2) - which creates a new sibling and reassigns `activeLeafId`, i.e. editing is implemented as branching, not mutation, even though visually it looks like an in-place edit. Discarding just clears the editing state with no DB write.
+  - **Action row** (`MessageFooter`, both roles): branch-switcher chevrons + "n/m" counter (assistant only, when siblings exist), then icon-only `ActionButton`s - Regenerate (assistant only), Continue (assistant only, always present - not conditional on `finishReason`, see §5), Share, Branch-from-here (forks a new conversation rooted at this message), Copy, Edit, Delete. Every `ActionButton` wraps its icon in `Tooltip`/`TooltipTrigger`/`TooltipContent` showing the action label on hover (Base UI's `render` prop composition, not `asChild`) - requires `TooltipProvider` wrapping the app root in `main.tsx`. Edit is available on **both** user and assistant messages (editing an assistant message also creates a new branch, same mechanism as editing a user message - see MODEL.md's `editMessage`).
+  - **Inline edit mode** (design validated in the mockup, `EditMessageForm`): clicking Edit swaps the message's rendered content (bubble/markdown + stats + action row) in place for a focused `InputGroupTextarea` with a blue focus ring, pre-filled with the current text and cursor at the start. Below it: "Discard (Esc)" (secondary button) and "Save (⌘Enter)" (primary button), both also bound as keyboard shortcuts on the textarea (`Escape` discards, `Cmd/Ctrl+Enter` saves). Only one message is editable at a time (single `editingId` piece of state at the thread-view level, not per-message). **Edit always shows raw source, never rendered output** - the textarea is pre-filled from the message's stored raw text (`Message.content`'s text part, e.g. `"# Header\n\ncontent"`), not from anything derived by `ReactMarkdown`; this matters because markdown assistant messages must be editable as markdown, not as their rendered HTML. Saving calls `editMessage` (MODEL.md) - which creates a new sibling and reassigns `activeLeafId`, i.e. editing is implemented as branching, not mutation, even though visually it looks like an in-place edit. Discarding just clears the editing state with no DB write.
 - **`continue-button.tsx`**: a single icon-only `ActionButton` (`ArrowRightIcon`, tooltip "Continue assistant message") living inline in the action row next to Regenerate - not a separate outline "Continue generating" bar. Always rendered on assistant messages, regardless of `finishReason` (see §5).
 - **`composer.tsx`** (design validated in the mockup): a bordered rounded card, not a bare `InputGroup` row. Layout top to bottom:
   1. Pending image-attachment thumbnail(s) (see §6), shown only when present - clicking a thumbnail opens the per-attachment File Preview dialog (compression sliders, see §6) rather than just removing it; removal stays on the small "x" overlay button.
@@ -279,7 +232,7 @@ One `Dialog` (`settings-dialog.tsx`), opened from the sidebar footer's gear icon
 - "Think" mode default (§7's composer control) - whether reasoning mode starts on or off for models that support it. Purely a UI default, not sent to non-reasoning-capable models.
 
 **Not in settings, deliberately:**
-- Per-conversation overrides (endpoint, retry filter, generation params) live on the `Conversation` row (§2) and are set from the conversation's own UI (e.g. a per-conversation model picker in the composer), not from the global settings dialog - settings only edits *defaults*.
+- Per-conversation overrides (endpoint, retry filter, generation params) live on the `Conversation` row (MODEL.md) and are set from the conversation's own UI (e.g. a per-conversation model picker in the composer), not from the global settings dialog - settings only edits *defaults*.
 - Vision-capability flag per model: sourced from endpoint model metadata when available: otherwise a manual toggle stored alongside the model entry in `EndpointConfig`, not a separate settings tab.
 
 ## 8. Automated testing strategy
