@@ -150,21 +150,15 @@ export async function regenerateMessage(messageId: string): Promise<Message> {
 }
 
 async function collectDescendantIds(conversationId: string, rootId: string): Promise<string[]> {
-  const all = await db.messages.where("conversationId").equals(conversationId).toArray()
-  const byParent = new Map<string, Message[]>()
-  for (const m of all) {
-    const key = m.parentId ?? "__root__"
-    const list = byParent.get(key) ?? []
-    list.push(m)
-    byParent.set(key, list)
-  }
-
   const result: string[] = []
   const stack = [rootId]
   while (stack.length > 0) {
-    const current = stack.pop()!
-    result.push(current)
-    const children = byParent.get(current) ?? []
+    const currentId = stack.pop()!
+    result.push(currentId)
+    const children = await db.messages
+      .where("[conversationId+parentId]")
+      .equals([conversationId, currentId])
+      .toArray()
     for (const child of children) {
       stack.push(child.id)
     }
