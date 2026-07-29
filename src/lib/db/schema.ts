@@ -10,6 +10,7 @@ export interface Conversation {
   activeLeafId: string | null
   endpointConfigId: string | null
   retryFilterId: string | null
+  modelOverride?: string | null
 }
 
 export type MessageContentPart =
@@ -48,6 +49,7 @@ export interface EndpointConfig {
   defaultModel: string | null
   isDefault: boolean
   visionModels?: string[]
+  availableModels?: string[]
 }
 
 export interface RetryFilterConfig {

@@ -46,18 +46,21 @@ interface SendOptions {
   content: MessageContentPart[]
   endpoint: EndpointConfig
   retryPolicy: RetryPolicy
+  model?: string | null
 }
 
 interface RegenerateOptions {
   messageId: string
   endpoint: EndpointConfig
   retryPolicy: RetryPolicy
+  model?: string | null
 }
 
 interface ContinueOptions {
   messageId: string
   endpoint: EndpointConfig
   retryPolicy: RetryPolicy
+  model?: string | null
 }
 
 interface RetryLastMessageOptions {
@@ -65,6 +68,7 @@ interface RetryLastMessageOptions {
   userMessageId: string
   endpoint: EndpointConfig
   retryPolicy: RetryPolicy
+  model?: string | null
 }
 
 export function useChatStream() {
@@ -81,9 +85,10 @@ export function useChatStream() {
       requestMessages: ChatCompletionMessage[],
       endpoint: EndpointConfig,
       retryPolicy: RetryPolicy,
-      initialText = ""
+      initialText = "",
+      modelOverride?: string | null
     ) => {
-      const model = endpoint.defaultModel ?? ""
+      const model = modelOverride ?? endpoint.defaultModel ?? ""
 
       setIsStreaming(true)
       const controller = new AbortController()
@@ -162,10 +167,11 @@ export function useChatStream() {
       conversationId: string,
       userMessageId: string,
       endpoint: EndpointConfig,
-      retryPolicy: RetryPolicy
+      retryPolicy: RetryPolicy,
+      modelOverride?: string | null
     ) => {
       const path = await getPathToLeaf(userMessageId)
-      const model = endpoint.defaultModel ?? ""
+      const model = modelOverride ?? endpoint.defaultModel ?? ""
 
       const assistantMessage = await appendMessage(
         conversationId,
@@ -176,13 +182,13 @@ export function useChatStream() {
       )
       await setActiveLeaf(conversationId, assistantMessage.id)
 
-      await streamInto(assistantMessage.id, buildRequestMessages(path), endpoint, retryPolicy)
+      await streamInto(assistantMessage.id, buildRequestMessages(path), endpoint, retryPolicy, "", model)
     },
     [streamInto]
   )
 
   const send = useCallback(
-    async ({ conversationId, parentId, content, endpoint, retryPolicy }: SendOptions) => {
+    async ({ conversationId, parentId, content, endpoint, retryPolicy, model }: SendOptions) => {
       const userMessage = await appendMessage(conversationId, parentId, "user", content)
       await setActiveLeaf(conversationId, userMessage.id)
 
@@ -196,29 +202,31 @@ export function useChatStream() {
         }
       }
 
-      await appendAssistantAndStream(conversationId, userMessage.id, endpoint, retryPolicy)
+      await appendAssistantAndStream(conversationId, userMessage.id, endpoint, retryPolicy, model)
     },
     [appendAssistantAndStream]
   )
 
   const retryLastMessage = useCallback(
-    async ({ conversationId, userMessageId, endpoint, retryPolicy }: RetryLastMessageOptions) => {
-      await appendAssistantAndStream(conversationId, userMessageId, endpoint, retryPolicy)
+    async ({ conversationId, userMessageId, endpoint, retryPolicy, model }: RetryLastMessageOptions) => {
+      await appendAssistantAndStream(conversationId, userMessageId, endpoint, retryPolicy, model)
     },
     [appendAssistantAndStream]
   )
 
   const regenerate = useCallback(
-    async ({ messageId, endpoint, retryPolicy }: RegenerateOptions) => {
+    async ({ messageId, endpoint, retryPolicy, model }: RegenerateOptions) => {
       const sibling = await regenerateMessage(messageId)
       const path = await getPathToLeaf(sibling.parentId)
-      await streamInto(sibling.id, buildRequestMessages(path), endpoint, retryPolicy)
+      const effectiveModel = model ?? sibling.model ?? endpoint.defaultModel ?? ""
+      await updateMessage(sibling.id, { model: effectiveModel })
+      await streamInto(sibling.id, buildRequestMessages(path), endpoint, retryPolicy, "", effectiveModel)
     },
     [streamInto]
   )
 
   const continueMessage = useCallback(
-    async ({ messageId, endpoint, retryPolicy }: ContinueOptions) => {
+    async ({ messageId, endpoint, retryPolicy, model }: ContinueOptions) => {
       const path = await getPathToLeaf(messageId)
       const target = path[path.length - 1]
       if (!target || target.role !== "assistant") {
@@ -226,7 +234,8 @@ export function useChatStream() {
       }
       const requestMessages = buildContinuationMessages(path)
       const existingText = getMessageText(target)
-      await streamInto(target.id, requestMessages, endpoint, retryPolicy, existingText)
+      const effectiveModel = model ?? target.model ?? endpoint.defaultModel ?? ""
+      await streamInto(target.id, requestMessages, endpoint, retryPolicy, existingText, effectiveModel)
     },
     [streamInto]
   )

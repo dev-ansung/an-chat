@@ -122,4 +122,27 @@ describe("EndpointForm", () => {
       expect(endpoints).toHaveLength(0)
     })
   })
+
+  it("persists availableModels on EndpointConfig when Fetch models is clicked and saved", async () => {
+    const user = userEvent.setup()
+    render(<EndpointForm />)
+
+    await user.click(screen.getByText("Add endpoint"))
+
+    const baseUrlInput = await screen.findByPlaceholderText("http://localhost:1234/v1")
+    await user.type(baseUrlInput, "http://localhost:1234/v1")
+
+    await user.click(screen.getByText("Fetch models"))
+    await waitFor(() => {
+      expect(screen.getByText("Fetch models")).not.toBeDisabled()
+    })
+
+    await user.click(screen.getByRole("button", { name: /^save$/i }))
+
+    await waitFor(async () => {
+      const endpoints = await db.endpointConfigs.toArray()
+      expect(endpoints).toHaveLength(1)
+      expect(endpoints[0].availableModels).toEqual(["model-a", "model-b"])
+    })
+  })
 })

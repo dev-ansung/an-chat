@@ -18,7 +18,7 @@ import {
   restoreDeletedSubtree,
   setActiveLeaf,
 } from "@/lib/db/messages"
-import { forkConversationFromMessage } from "@/lib/db/conversations"
+import { forkConversationFromMessage, updateConversation } from "@/lib/db/conversations"
 import type { MessageContentPart } from "@/lib/db/schema"
 
 export default function Conversation() {
@@ -54,6 +54,14 @@ export default function Conversation() {
     return () => clearTimeout(timeout)
   }, [conversationId, conversation, navigate])
 
+  const effectiveModel = conversation?.modelOverride ?? activeEndpoint?.defaultModel ?? null
+  const availableModels = activeEndpoint?.availableModels ?? (activeEndpoint?.defaultModel ? [activeEndpoint.defaultModel] : [])
+
+  const handleSelectModel = (model: string) => {
+    if (!conversationId) return
+    void updateConversation(conversationId, { modelOverride: model })
+  }
+
   const handleSend = (text: string, imageParts: MessageContentPart[]) => {
     if (!conversationId) {
       return
@@ -69,7 +77,14 @@ export default function Conversation() {
       ...imageParts,
     ]
 
-    void send({ conversationId, parentId, content, endpoint: activeEndpoint, retryPolicy })
+    void send({
+      conversationId,
+      parentId,
+      content,
+      endpoint: activeEndpoint,
+      retryPolicy,
+      model: effectiveModel,
+    })
   }
 
   const handleStartEdit = (messageId: string) => setEditingId(messageId)
@@ -97,7 +112,7 @@ export default function Conversation() {
       toast.error("Configure an endpoint in Settings before regenerating")
       return
     }
-    void regenerate({ messageId, endpoint: activeEndpoint, retryPolicy })
+    void regenerate({ messageId, endpoint: activeEndpoint, retryPolicy, model: effectiveModel })
   }
 
   const handleContinue = (messageId: string) => {
@@ -105,7 +120,7 @@ export default function Conversation() {
       toast.error("Configure an endpoint in Settings before continuing")
       return
     }
-    void continueMessage({ messageId, endpoint: activeEndpoint, retryPolicy })
+    void continueMessage({ messageId, endpoint: activeEndpoint, retryPolicy, model: effectiveModel })
   }
 
   const handleExport = async (messageId: string) => {
@@ -182,6 +197,7 @@ export default function Conversation() {
       userMessageId: lastUserMsg.id,
       endpoint: activeEndpoint,
       retryPolicy,
+      model: effectiveModel,
     })
   }
 
@@ -209,13 +225,16 @@ export default function Conversation() {
         onSend={handleSend}
         isStreaming={isStreaming}
         onStop={stop}
-        modelName={activeEndpoint?.defaultModel}
+        modelName={effectiveModel}
         supportsVision={
-          !!activeEndpoint?.defaultModel &&
-          !!activeEndpoint.visionModels?.includes(activeEndpoint.defaultModel)
+          !!effectiveModel &&
+          !!activeEndpoint?.visionModels?.includes(effectiveModel)
         }
         lastMessageRole={branch.at(-1)?.message.role}
         onRetryLastMessage={handleRetryLastMessage}
+        availableModels={availableModels}
+        selectedModel={effectiveModel}
+        onSelectModel={handleSelectModel}
       />
     </div>
   )

@@ -39,7 +39,7 @@ function EndpointEditor({
 }) {
   const [draft, setDraft] = useState(endpoint)
   const [modelOptions, setModelOptions] = useState<string[]>(
-    endpoint.defaultModel ? [endpoint.defaultModel] : []
+    endpoint.availableModels ?? (endpoint.defaultModel ? [endpoint.defaultModel] : [])
   )
   const [fetchingModels, setFetchingModels] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -58,10 +58,12 @@ function EndpointEditor({
     setFetchingModels(true)
     try {
       const { baseUrl, models } = await resolveModels(draft.baseUrl, draft.apiKey)
-      setModelOptions(models.map((m) => m.id))
-      if (baseUrl !== draft.baseUrl) {
-        update({ baseUrl })
-      }
+      const modelIds = models.map((m) => m.id)
+      setModelOptions(modelIds)
+      update({
+        availableModels: modelIds,
+        ...(baseUrl !== draft.baseUrl ? { baseUrl } : {}),
+      })
       if (models.length === 0) {
         toast.info("No models returned by the endpoint")
       }

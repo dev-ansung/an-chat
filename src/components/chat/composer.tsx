@@ -9,6 +9,8 @@ import {
   EyeIcon,
   XIcon,
   RefreshCwIcon,
+  ChevronDownIcon,
+  CheckIcon,
 } from "lucide-react"
 
 import imageCompression from "browser-image-compression"
@@ -41,6 +43,9 @@ interface ComposerProps {
   supportsVision?: boolean
   lastMessageRole?: "user" | "assistant" | "system"
   onRetryLastMessage?: () => void
+  availableModels?: string[]
+  selectedModel?: string | null
+  onSelectModel?: (model: string) => void
 }
 
 export function Composer({
@@ -51,6 +56,9 @@ export function Composer({
   supportsVision,
   lastMessageRole,
   onRetryLastMessage,
+  availableModels,
+  selectedModel,
+  onSelectModel,
 }: ComposerProps) {
   const [draft, setDraft] = useState("")
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
@@ -351,6 +359,36 @@ export function Composer({
                 <EyeIcon className="size-4" />
                 Vision
               </Badge>
+            )}
+
+            {availableModels && availableModels.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 gap-1.5 rounded-full text-xs text-muted-foreground"
+                      aria-label="Select model"
+                    >
+                      <span className="max-w-36 truncate">{selectedModel ?? "Select model"}</span>
+                      <ChevronDownIcon className="size-3.5" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="start">
+                  {availableModels.map((model) => (
+                    <DropdownMenuItem
+                      key={model}
+                      onClick={() => onSelectModel?.(model)}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span>{model}</span>
+                      {model === selectedModel && <CheckIcon className="size-3.5" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
 
             <div className="flex-1" />
