@@ -15,11 +15,15 @@ vi.mock("browser-image-compression", () => {
 import { db } from "@/lib/db/schema"
 import { createConversation } from "@/lib/db/conversations"
 import { appendMessage, setActiveLeaf } from "@/lib/db/messages"
+import { saveEndpointConfig } from "@/lib/db/settings"
+import { useSettingsStore } from "@/store/settings-store"
 import Conversation from "@/pages/Conversation"
+import userEvent from "@testing-library/user-event"
 
 beforeEach(async () => {
   await db.delete()
   await db.open()
+  useSettingsStore.setState({ endpoints: [], activeEndpoint: null, loaded: false })
 })
 
 function renderAt(path: string) {
@@ -69,5 +73,48 @@ describe("Conversation page", () => {
 
     expect(deleteButtons[0]).toBeDisabled()
     expect(deleteButtons[1]).not.toBeDisabled()
+  })
+
+  it("model selection is session-only: not persisted, and reset when switching conversations", async () => {
+    await saveEndpointConfig({
+      id: "ep-1",
+      name: "LM Studio",
+      baseUrl: "http://localhost:1234/v1",
+      apiKey: null,
+      defaultModel: "model-default",
+      isDefault: true,
+      availableModels: ["model-default", "model-other"],
+    })
+
+    const convoA = await createConversation("Conversation A")
+    const convoB = await createConversation("Conversation B")
+
+    const user = userEvent.setup()
+    const { unmount } = renderAt(`/c/${convoA.id}`)
+
+    await waitFor(() => {
+      expect(useSettingsStore.getState().activeEndpoint?.id).toBe("ep-1")
+    })
+
+    const modelButton = await screen.findByRole("button", { name: "Select model" })
+    await waitFor(() => expect(modelButton).toHaveTextContent("model-default"))
+
+    await user.click(modelButton)
+    await user.click(await screen.findByText("model-other"))
+
+    await waitFor(() => expect(modelButton).toHaveTextContent("model-other"))
+
+    // not persisted to Dexie
+    const stored = await db.conversations.get(convoA.id)
+    expect(stored).not.toHaveProperty("modelOverride")
+
+    unmount()
+
+    // switching to a different conversation falls back to the endpoint default,
+    // not the previously-picked model
+    renderAt(`/c/${convoB.id}`)
+    const modelButtonB = await screen.findByRole("button", { name: "Select model" })
+    await waitFor(() => expect(modelButtonB).toHaveTextContent("model-default"))
+    expect(screen.queryByText("model-other")).not.toBeInTheDocument()
   })
 })

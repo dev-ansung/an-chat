@@ -10,7 +10,6 @@ export interface Conversation {
   activeLeafId: string | null
   endpointConfigId: string | null
   retryFilterId: string | null
-  modelOverride?: string | null
   systemPrompt?: string | null
 }
 

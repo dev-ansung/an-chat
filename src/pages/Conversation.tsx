@@ -37,6 +37,15 @@ export default function Conversation() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [systemPromptOpen, setSystemPromptOpen] = useState(false)
   const [previewAttachment, setPreviewAttachment] = useState<MessageContentPart | null>(null)
+  // In-memory only, deliberately not persisted: a manual model pick applies
+  // for this session/tab only. Reloading falls back to the endpoint's
+  // configured default rather than remembering it. Tracked alongside the
+  // conversation id it was picked for, so switching conversations discards
+  // a stale pick during render instead of needing an effect to reset it.
+  const [sessionModelPick, setSessionModelPick] = useState<{
+    conversationId: string
+    model: string
+  } | null>(null)
 
   useEffect(() => {
     if (!loaded) {
@@ -60,12 +69,15 @@ export default function Conversation() {
   }, [conversationId, conversation, navigate])
 
   const availableModels = activeEndpoint?.availableModels ?? []
-  const effectiveModel =
-    conversation?.modelOverride ?? activeEndpoint?.defaultModel ?? availableModels[0] ?? null
+  // A pick made in a different conversation is stale and ignored - switching
+  // conversations falls back to the endpoint default too, same as a reload.
+  const sessionModel =
+    sessionModelPick && sessionModelPick.conversationId === conversationId ? sessionModelPick.model : null
+  const effectiveModel = sessionModel ?? activeEndpoint?.defaultModel ?? availableModels[0] ?? null
 
-  const handleSelectModel = async (model: string) => {
+  const handleSelectModel = (model: string) => {
     if (!conversationId) return
-    await updateConversation(conversationId, { modelOverride: model })
+    setSessionModelPick({ conversationId, model })
   }
 
   const handleSaveSystemPrompt = async (prompt: string) => {

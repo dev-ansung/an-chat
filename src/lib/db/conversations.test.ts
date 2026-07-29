@@ -45,14 +45,4 @@ describe("forkConversationFromMessage", () => {
   it("throws an error if messageId does not exist", async () => {
     await expect(forkConversationFromMessage("non-existent-id")).rejects.toThrow("Message non-existent-id not found")
   })
-
-  it("updates modelOverride on a conversation", async () => {
-    const conv = await createConversation("Model Test")
-    expect(conv.modelOverride).toBeUndefined()
-
-    await db.conversations.update(conv.id, { modelOverride: "custom-model-1" })
-
-    const updated = await getConversation(conv.id)
-    expect(updated?.modelOverride).toBe("custom-model-1")
-  })
 })
