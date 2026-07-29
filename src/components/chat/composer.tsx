@@ -28,11 +28,13 @@ import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
 import { ImageAttachmentPreview } from "@/components/chat/image-attachment-preview"
 import type { PendingAttachment, PendingImageAttachment } from "@/components/chat/attachment-types"
-import type { MessageContentPart } from "@/lib/db/schema"
+import type { EndpointConfig, MessageContentPart } from "@/lib/db/schema"
 
 // Files are inlined as text at send time, so restrict the picker to formats
 // that read sensibly as UTF-8 text - binary formats like PDF are out of scope.
@@ -48,8 +50,9 @@ interface ComposerProps {
   lastMessageRole?: "user" | "assistant" | "system"
   onRetryLastMessage?: () => void
   availableModels?: string[]
+  endpoints?: EndpointConfig[]
   selectedModel?: string | null
-  onSelectModel?: (model: string) => void
+  onSelectModel?: (model: string, endpointId?: string) => void
   onOpenSystemPrompt?: () => void
   systemPrompt?: string | null
 }
@@ -63,6 +66,7 @@ export function Composer({
   lastMessageRole,
   onRetryLastMessage,
   availableModels,
+  endpoints,
   selectedModel,
   onSelectModel,
   onOpenSystemPrompt,
@@ -369,7 +373,7 @@ export function Composer({
               </Badge>
             )}
 
-            {(selectedModel || (availableModels && availableModels.length > 0)) && (
+            {(selectedModel || (availableModels && availableModels.length > 0) || (endpoints && endpoints.length > 0)) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -386,21 +390,51 @@ export function Composer({
                   }
                 />
                 <DropdownMenuContent align="start">
-                  {(availableModels && availableModels.length > 0
-                    ? availableModels
-                    : selectedModel
-                      ? [selectedModel]
-                      : []
-                  ).map((model) => (
-                    <DropdownMenuItem
-                      key={model}
-                      onClick={() => onSelectModel?.(model)}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span>{model}</span>
-                      {model === selectedModel && <CheckIcon className="size-3.5" />}
-                    </DropdownMenuItem>
-                  ))}
+                  {endpoints && endpoints.length > 0 ? (
+                    endpoints.map((ep) => {
+                      const models = ep.availableModels?.length
+                        ? ep.availableModels
+                        : ep.defaultModel
+                          ? [ep.defaultModel]
+                          : []
+                      if (models.length === 0) return null
+                      return (
+                        <DropdownMenuGroup key={ep.id}>
+                          {endpoints.length > 1 && (
+                            <DropdownMenuLabel className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              {ep.name || "Endpoint"}
+                            </DropdownMenuLabel>
+                          )}
+                          {models.map((model) => (
+                            <DropdownMenuItem
+                              key={`${ep.id}:${model}`}
+                              onClick={() => onSelectModel?.(model, ep.id)}
+                              className="flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <span>{model}</span>
+                              {model === selectedModel && <CheckIcon className="size-3.5" />}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuGroup>
+                      )
+                    })
+                  ) : (
+                    (availableModels && availableModels.length > 0
+                      ? availableModels
+                      : selectedModel
+                        ? [selectedModel]
+                        : []
+                    ).map((model) => (
+                      <DropdownMenuItem
+                        key={model}
+                        onClick={() => onSelectModel?.(model)}
+                        className="flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span>{model}</span>
+                        {model === selectedModel && <CheckIcon className="size-3.5" />}
+                      </DropdownMenuItem>
+                    ))
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

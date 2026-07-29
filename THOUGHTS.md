@@ -59,3 +59,7 @@
 - Moved the model selector dropdown button in `src/components/chat/composer.tsx` to display directly between the `Vision` badge and the `System prompt` button.
 - Styled the model selector as an explicit, rounded toolbar button with `CpuIcon`, model name, and dropdown arrow.
 - Ensured the button displays whenever a model is selected or available models exist.
+
+## Multi-Endpoint Model Selection & Grouping
+- Updated `Composer` and `Conversation` to aggregate and display models from all configured endpoints, grouped cleanly by endpoint name when multiple endpoints exist.
+- Selecting a model automatically sets `modelOverride` and associates `endpointConfigId` for the conversation, routing requests seamlessly to the endpoint configuring that model.
