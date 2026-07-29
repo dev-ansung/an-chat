@@ -7,6 +7,7 @@ import {
   ClockIcon,
   SparklesIcon,
   HelpCircleIcon,
+  CheckIcon,
 } from "lucide-react"
 
 import { useRetryFilterStore, type RetryFilterState } from "@/store/retry-filter-store"
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { cn } from "@/lib/utils"
 
 function policyFromStore(store: RetryFilterState): RetryPolicy {
   const { setPolicy: _setPolicy, ...policy } = store
@@ -35,6 +37,17 @@ export function RetryFilterForm() {
 
   const handleSave = () => store.setPolicy(draft)
   const handleReset = () => setDraft(policyFromStore(store))
+
+  const hasFlag = (flag: string) => draft.flags.includes(flag)
+  const toggleFlag = (flag: string) => {
+    const flagsSet = new Set(draft.flags.split(""))
+    if (flagsSet.has(flag)) {
+      flagsSet.delete(flag)
+    } else {
+      flagsSet.add(flag)
+    }
+    update({ flags: Array.from(flagsSet).join("") })
+  }
 
   const matchResult = useMemo(() => {
     if (!draft.pattern.trim()) {
@@ -100,15 +113,52 @@ export function RetryFilterForm() {
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="retry-flags">Flags</FieldLabel>
-          <Input
-            id="retry-flags"
-            value={draft.flags}
-            onChange={(e) => update({ flags: e.target.value })}
-            placeholder="i"
-          />
+          <FieldLabel id="retry-flags-label">Flags</FieldLabel>
+          <div className="flex flex-wrap gap-2 pt-1" aria-labelledby="retry-flags-label">
+            <button
+              type="button"
+              onClick={() => toggleFlag("i")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                hasFlag("i")
+                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
+                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              )}
+            >
+              <CheckIcon className={cn("size-3.5", hasFlag("i") ? "opacity-100" : "opacity-0")} />
+              Case-insensitive (<code className="font-mono font-semibold">i</code>)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleFlag("m")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                hasFlag("m")
+                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
+                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              )}
+            >
+              <CheckIcon className={cn("size-3.5", hasFlag("m") ? "opacity-100" : "opacity-0")} />
+              Multiline (<code className="font-mono font-semibold">m</code>)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleFlag("s")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                hasFlag("s")
+                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
+                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              )}
+            >
+              <CheckIcon className={cn("size-3.5", hasFlag("s") ? "opacity-100" : "opacity-0")} />
+              Dot matches newline (<code className="font-mono font-semibold">s</code>)
+            </button>
+          </div>
           <FieldDescription>
-            JavaScript regex flags (e.g. &apos;i&apos; for case-insensitive, &apos;m&apos; for multiline).
+            Select flags to customize how the regex pattern matches text.
           </FieldDescription>
         </Field>
 

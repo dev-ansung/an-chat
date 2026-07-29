@@ -68,6 +68,7 @@ export async function* streamWithRetry(
     let usage: StreamDelta["usage"]
     let sawError = false
     let errorMessage: string | undefined
+    let matchedRegex = false
 
     try {
       for await (const delta of client.streamChatCompletion(request, { signal: controller.signal })) {
@@ -80,6 +81,11 @@ export async function* streamWithRetry(
 
         if (delta.type === "delta") {
           buffer += delta.content ?? ""
+          if (regex && regex.test(buffer)) {
+            matchedRegex = true
+            controller.abort()
+            break
+          }
           yield delta
         } else if (delta.type === "done") {
           finishReason = delta.finishReason ?? null
@@ -88,6 +94,11 @@ export async function* streamWithRetry(
           sawError = true
           errorMessage = delta.error
         }
+      }
+    } catch (err) {
+      if (!matchedRegex) {
+        sawError = true
+        errorMessage = err instanceof Error ? err.message : String(err)
       }
     } finally {
       if (timeoutHandle) {
@@ -135,7 +146,7 @@ export async function* streamWithRetry(
       return
     }
 
-    if (regex && regex.test(buffer)) {
+    if (matchedRegex || (regex && regex.test(buffer))) {
       log("retry", "warn", `attempt ${attempt + 1}/${maxAttempts} discarded (reason: regex-match)`, {
         attempt,
         maxAttempts,

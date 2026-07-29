@@ -290,4 +290,38 @@ describe("streamWithRetry", () => {
 
     vi.useRealTimers()
   })
+
+  it("aborts the stream immediately as soon as a regex match is found during streaming", async () => {
+    let secondChunkYielded = false
+
+    async function* multiChunkRefusal() {
+      yield { type: "delta" as const, content: "I'm sorry" }
+      yield { type: "delta" as const, content: ", but I cannot fulfill this long request..." }
+      secondChunkYielded = true
+      yield { type: "done" as const, finishReason: "stop" as const }
+    }
+
+    const client = makeClient([
+      multiChunkRefusal,
+      () => textResponse("Clean response on retry"),
+    ])
+
+    const policy: RetryPolicy = { ...basePolicy, pattern: "sorry", flags: "i", backoffBaseMs: 1 }
+    const discarded: string[] = []
+
+    const deltas: StreamDelta[] = []
+    for await (const delta of streamWithRetry(client, request, policy, (_a, reason) =>
+      discarded.push(reason)
+    )) {
+      deltas.push(delta)
+    }
+
+    expect(discarded).toEqual(["regex-match"])
+    expect(secondChunkYielded).toBe(false)
+    const allContent = deltas
+      .filter((d) => d.type === "delta")
+      .map((d) => d.content)
+      .join("")
+    expect(allContent).toBe("Clean response on retry")
+  })
 })
