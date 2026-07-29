@@ -100,29 +100,19 @@ export async function editMessage(messageId: string, content: MessageContentPart
       ? [...content, ...originalNonTextParts]
       : content
 
-  const sibling: Message = {
-    id: nanoid(),
-    conversationId: original.conversationId,
-    parentId: original.parentId,
-    role: original.role,
-    content: finalContent,
-    createdAt: Date.now(),
-    status: "complete",
-    finishReason: null,
-    model: original.role === "assistant" ? original.model : null,
-    retryCount: 0,
-    deletedAt: null,
-  }
+
 
   await db.transaction("rw", db.messages, db.conversations, async () => {
-    await db.messages.add(sibling)
+    await db.messages.update(messageId, { content: finalContent })
     await db.conversations.update(original.conversationId, {
-      activeLeafId: sibling.id,
       updatedAt: Date.now(),
     })
   })
 
-  return sibling
+  return {
+    ...original,
+    content: finalContent,
+  }
 }
 
 export async function regenerateMessage(messageId: string): Promise<Message> {

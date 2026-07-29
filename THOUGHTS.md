@@ -50,3 +50,7 @@
 ## Message Edits Update History Without Triggering LLM
 - Updated `handleSaveEdit` in `src/pages/Conversation.tsx` so editing a message updates the conversation history and active branch in IndexedDB without automatically launching an LLM completion request.
 - Users can edit message content in-place and optionally regenerate responses manually when ready.
+
+## In-Place Message Content Updates
+- Updated `editMessage` in `src/lib/db/messages.ts` to perform an in-place content update (`db.messages.update`) on the target message record.
+- This maintains parent-child links for all subsequent messages in the conversation thread so editing a message never truncates or removes following messages.

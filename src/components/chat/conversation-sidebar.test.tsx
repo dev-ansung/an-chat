@@ -83,9 +83,8 @@ describe("ConversationSidebar", () => {
     await waitFor(async () => {
       const conversations = await db.conversations.toArray()
       expect(conversations).toHaveLength(0)
+      expect(screen.queryByText("To delete")).not.toBeInTheDocument()
     })
-
-    expect(screen.queryByText("To delete")).not.toBeInTheDocument()
   })
 
   it("marks the row matching the current route as active, and no other row", async () => {

@@ -59,37 +59,33 @@ describe("appendMessage / getPathToLeaf (linear)", () => {
 })
 
 describe("editMessage", () => {
-  it("creates a new sibling rather than mutating the original", async () => {
+  it("updates message content in-place without changing message id", async () => {
     const conversation = await createConversation("Test")
     const m1 = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "original" }])
 
     const edited = await editMessage(m1.id, [{ type: "text", text: "edited" }])
 
-    expect(edited.id).not.toBe(m1.id)
-    expect(edited.parentId).toBe(m1.parentId)
+    expect(edited.id).toBe(m1.id)
 
     const originalReloaded = await db.messages.get(m1.id)
-    expect(originalReloaded?.content).toEqual([{ type: "text", text: "original" }])
+    expect(originalReloaded?.content).toEqual([{ type: "text", text: "edited" }])
   })
 
-  it("reassigns activeLeafId to the new sibling", async () => {
+  it("preserves subsequent messages after an edited message in the conversation thread", async () => {
     const conversation = await createConversation("Test")
-    const m1 = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "original" }])
-    await setActiveLeaf(conversation.id, m1.id)
+    const m1 = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "first" }])
+    const m2 = await appendMessage(conversation.id, m1.id, "assistant", [{ type: "text", text: "second" }])
+    const m3 = await appendMessage(conversation.id, m2.id, "user", [{ type: "text", text: "third" }])
+    await setActiveLeaf(conversation.id, m3.id)
 
-    const edited = await editMessage(m1.id, [{ type: "text", text: "edited" }])
+    await editMessage(m1.id, [{ type: "text", text: "edited first" }])
 
-    const updatedConversation = await db.conversations.get(conversation.id)
-    expect(updatedConversation?.activeLeafId).toBe(edited.id)
-  })
-
-  it("produces two siblings under the same parent", async () => {
-    const conversation = await createConversation("Test")
-    const m1 = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "original" }])
-    const edited = await editMessage(m1.id, [{ type: "text", text: "edited" }])
-
-    const siblings = await getSiblings(m1.id)
-    expect(siblings.map((s) => s.id).sort()).toEqual([m1.id, edited.id].sort())
+    const path = await getPathToLeaf(m3.id)
+    expect(path.map((m) => (m.content[0] as { text: string }).text)).toEqual([
+      "edited first",
+      "second",
+      "third",
+    ])
   })
 
   it("preserves image and file attachments when editing text", async () => {
