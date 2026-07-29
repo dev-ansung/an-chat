@@ -15,6 +15,7 @@
 - Updated `streamWithRetry` in `src/lib/llm/retry.ts` to test the accumulated buffer against the refusal regex as each chunk arrives during streaming, rather than waiting for the entire stream to finish.
 - As soon as a match is detected (`regex.test(buffer)`), `controller.abort()` is called immediately to stop the in-flight LLM completion request and trigger the retry backoff sequence without wasting bandwidth or time streaming remaining tokens.
 
-## Regex Flags Toggle UI
-- Replaced the confusing free-text `Flags` input field (`i`, `m`, `s`) with explicit, interactive toggle buttons for Case-insensitive (`i`), Multiline (`m`), and Dot-matches-newline (`s`).
-- Each toggle includes a clear description of what the flag controls and visual check indicators.
+## User-Friendly Refusal Phrase List UI
+- Replaced raw regex pattern and flag inputs with a simple, user-friendly phrase list editor and a single "Ignore case" toggle.
+- Users can type plain text refusal phrases (e.g., "I'm sorry", "cannot fulfill", "as an AI") without needing to know or write regular expressions.
+- Phrases are automatically escaped and combined into regex under the hood, preventing syntax errors from special characters.

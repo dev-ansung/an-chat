@@ -7,6 +7,8 @@ import {
   ClockIcon,
   SparklesIcon,
   HelpCircleIcon,
+  PlusIcon,
+  XIcon,
 } from "lucide-react"
 
 import { useRetryFilterStore, type RetryFilterState } from "@/store/retry-filter-store"
@@ -23,29 +25,76 @@ function policyFromStore(store: RetryFilterState): RetryPolicy {
   return policy
 }
 
-const COMMON_REFUSAL_PRESET = "I[''’]m sorry|cannot fulfill|as an AI"
+const COMMON_REFUSAL_PHRASES = [
+  "I'm sorry",
+  "cannot fulfill",
+  "as an AI",
+  "I cannot help",
+]
+
+function parsePhrases(pattern: string): string[] {
+  if (!pattern.trim()) return []
+  return pattern
+    .split("|")
+    .map((p) => p.replace(/\\([.*+?^${}()|[\]\\])/g, "$1").trim())
+    .filter(Boolean)
+}
+
+function phrasesToPattern(phrases: string[]): string {
+  return phrases
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|")
+}
 
 export function RetryFilterForm() {
   const store = useRetryFilterStore()
   const [draft, setDraft] = useState<RetryPolicy>(() => policyFromStore(store))
+  const [newPhrase, setNewPhrase] = useState("")
   const [sampleText, setSampleText] = useState("I'm sorry, but I can't help with that request.")
+
+  const phrases = useMemo(() => parsePhrases(draft.pattern), [draft.pattern])
 
   const update = (changes: Partial<RetryPolicy>) => setDraft((current) => ({ ...current, ...changes }))
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(policyFromStore(store))
 
   const handleSave = () => store.setPolicy(draft)
-  const handleReset = () => setDraft(policyFromStore(store))
+  const handleReset = () => {
+    setDraft(policyFromStore(store))
+    setNewPhrase("")
+  }
 
-  const hasFlag = (flag: string) => draft.flags.includes(flag)
-  const toggleFlag = (flag: string) => {
-    const flagsSet = new Set(draft.flags.split(""))
-    if (flagsSet.has(flag)) {
-      flagsSet.delete(flag)
-    } else {
-      flagsSet.add(flag)
+  const handleAddPhrase = (phraseToAdd?: string) => {
+    const text = (phraseToAdd ?? newPhrase).trim()
+    if (!text) return
+    const existing = parsePhrases(draft.pattern)
+    if (!existing.includes(text)) {
+      const updatedPattern = phrasesToPattern([...existing, text])
+      update({ pattern: updatedPattern })
     }
-    update({ flags: Array.from(flagsSet).join("") })
+    if (!phraseToAdd) {
+      setNewPhrase("")
+    }
+  }
+
+  const handleRemovePhrase = (phraseToRemove: string) => {
+    const existing = parsePhrases(draft.pattern)
+    const updated = existing.filter((p) => p !== phraseToRemove)
+    update({ pattern: phrasesToPattern(updated) })
+  }
+
+  const handleAddPresets = () => {
+    const existing = parsePhrases(draft.pattern)
+    const combined = Array.from(new Set([...existing, ...COMMON_REFUSAL_PHRASES]))
+    update({ pattern: phrasesToPattern(combined), flags: "i" })
+  }
+
+  const ignoreCase = draft.flags.includes("i")
+
+  const toggleIgnoreCase = () => {
+    update({ flags: ignoreCase ? "" : "i" })
   }
 
   const matchResult = useMemo(() => {
@@ -69,95 +118,128 @@ export function RetryFilterForm() {
             <RefreshCwIcon className="size-4" />
           </div>
           <div className="space-y-1 text-xs leading-relaxed">
-            <p className="font-semibold text-foreground">How Automatic Retries & Refusal Filtering Work</p>
+            <p className="font-semibold text-foreground">How Automatic Refusal Retries Work</p>
             <p className="text-muted-foreground">
-              When an LLM response matches your <span className="font-medium text-foreground">Regex pattern</span> (such as an AI refusal message) or times out, the output is discarded and automatically retried up to <span className="font-medium text-foreground">Max attempts</span>.
+              When an LLM response contains any of your <span className="font-medium text-foreground">Refusal phrases</span> or times out, the response is discarded immediately and automatically retried up to <span className="font-medium text-foreground">Max attempts</span>.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Section 1: Refusal Pattern & Tester */}
+      {/* Section 1: Refusal Phrases */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2 border-b pb-1.5">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <FilterIcon className="size-4 text-muted-foreground" />
-            Refusal Pattern Matching
+            Refusal Phrases
           </div>
-          {!draft.pattern && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1 text-xs"
+            onClick={handleAddPresets}
+          >
+            <SparklesIcon className="size-3 text-amber-500" />
+            Add common refusal phrases
+          </Button>
+        </div>
+
+        {/* Phrase List */}
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <Input
+              value={newPhrase}
+              onChange={(e) => setNewPhrase(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleAddPhrase()
+                }
+              }}
+              placeholder="Add text to match (e.g. I'm sorry)"
+              className="text-xs"
+            />
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 gap-1 text-xs"
-              onClick={() => update({ pattern: COMMON_REFUSAL_PRESET, flags: "i" })}
+              onClick={() => handleAddPhrase()}
+              disabled={!newPhrase.trim()}
+              className="gap-1 text-xs"
             >
-              <SparklesIcon className="size-3 text-amber-500" />
-              Use common refusal pattern
+              <PlusIcon className="size-3.5" />
+              Add
             </Button>
+          </div>
+
+          {phrases.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/20 p-2.5">
+              {phrases.map((phrase) => (
+                <Badge
+                  key={phrase}
+                  variant="secondary"
+                  className="gap-1.5 py-1 text-xs font-normal"
+                >
+                  <span>{phrase}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhrase(phrase)}
+                    className="rounded-full p-0.5 hover:bg-muted-foreground/20 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <XIcon className="size-3" />
+                    <span className="sr-only">Remove {phrase}</span>
+                  </button>
+                </Badge>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground italic">
+              No refusal phrases added yet. Add phrases above or use the common preset.
+            </p>
           )}
         </div>
 
-        <Field>
+        {/* Case Sensitivity Toggle */}
+        <Field className="pt-1">
+          <FieldLabel id="case-sensitivity-label">Case Sensitivity</FieldLabel>
+          <div className="flex items-center gap-2 pt-1" aria-labelledby="case-sensitivity-label">
+            <button
+              type="button"
+              onClick={toggleIgnoreCase}
+              className={cn(
+                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                ignoreCase
+                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
+                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              )}
+            >
+              Ignore case (recommended)
+            </button>
+          </div>
+          <FieldDescription>
+            {ignoreCase
+              ? "Matches regardless of uppercase or lowercase (e.g. 'sorry' matches 'Sorry' and 'SORRY')."
+              : "Matches exact case only."}
+          </FieldDescription>
+        </Field>
+
+        {/* Direct Regex Pattern (for testing / advanced sync) */}
+        <Field className="pt-1">
           <FieldLabel htmlFor="retry-pattern">Regex pattern</FieldLabel>
           <Input
             id="retry-pattern"
             value={draft.pattern}
             onChange={(e) => update({ pattern: e.target.value })}
             placeholder="I[''’]m sorry|cannot fulfill|as an AI"
+            className="font-mono text-xs"
           />
           <FieldDescription>
-            Matches unwanted text in model responses to trigger an automatic discard and retry.
+            Generated regex pattern from your refusal phrases list.
           </FieldDescription>
         </Field>
 
-        <Field>
-          <FieldLabel id="retry-flags-label">Flags</FieldLabel>
-          <div className="flex flex-wrap gap-2 pt-1" aria-labelledby="retry-flags-label">
-            <button
-              type="button"
-              onClick={() => toggleFlag("i")}
-              className={cn(
-                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                hasFlag("i")
-                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
-                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              )}
-            >
-              Case-insensitive (<code className="font-mono font-semibold">i</code>)
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleFlag("m")}
-              className={cn(
-                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                hasFlag("m")
-                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
-                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              )}
-            >
-              Multiline (<code className="font-mono font-semibold">m</code>)
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleFlag("s")}
-              className={cn(
-                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                hasFlag("s")
-                  ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
-                  : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              )}
-            >
-              Dot matches newline (<code className="font-mono font-semibold">s</code>)
-            </button>
-          </div>
-          <FieldDescription>
-            Select flags to customize how the regex pattern matches text.
-          </FieldDescription>
-        </Field>
-
+        {/* Interactive Live Tester */}
         <Field className="rounded-lg border bg-muted/30 p-3">
           <div className="flex items-center justify-between">
             <FieldLabel htmlFor="sample-text" className="text-xs font-semibold">
@@ -166,7 +248,7 @@ export function RetryFilterForm() {
             {matchResult === "empty" ? (
               <Badge variant="outline" className="gap-1 text-muted-foreground">
                 <HelpCircleIcon className="size-3" />
-                No pattern set
+                No phrases defined
               </Badge>
             ) : matchResult === "invalid" ? (
               <Badge variant="destructive" className="gap-1">
