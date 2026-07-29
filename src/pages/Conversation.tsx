@@ -13,10 +13,12 @@ import {
   deleteMessageAndDescendants,
   editMessage,
   findDeepestLeaf,
+  getPathToLeaf,
   getSiblings,
   restoreDeletedSubtree,
   setActiveLeaf,
 } from "@/lib/db/messages"
+import { forkConversationFromMessage } from "@/lib/db/conversations"
 import type { MessageContentPart } from "@/lib/db/schema"
 
 export default function Conversation() {
@@ -106,6 +108,45 @@ export default function Conversation() {
     void continueMessage({ messageId, endpoint: activeEndpoint, retryPolicy })
   }
 
+  const handleExport = async (messageId: string) => {
+    const path = await getPathToLeaf(messageId)
+    if (path.length === 0) return
+
+    const markdown = path
+      .map((msg) => {
+        const roleName = msg.role.charAt(0).toUpperCase() + msg.role.slice(1)
+        const textParts = msg.content
+          .filter((part) => part.type === "text")
+          .map((part) => (part.type === "text" ? part.text : ""))
+          .join("")
+        const imageCount = msg.content.filter((part) => part.type === "image").length
+        const imagePlaceholders = Array(imageCount).fill("![attached image]").join("\n")
+
+        const parts = [textParts, imagePlaceholders].filter(Boolean)
+        return `## ${roleName}\n\n${parts.join("\n\n")}`
+      })
+      .join("\n\n")
+
+    const title = conversation?.title ?? "chat"
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "chat"
+    const blob = new Blob([markdown], { type: "text/markdown" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `an-chat-${slug}-${Date.now()}.md`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleBranch = async (messageId: string) => {
+    try {
+      const newConv = await forkConversationFromMessage(messageId)
+      navigate(`/c/${newConv.id}`)
+    } catch {
+      toast.error("Failed to branch conversation")
+    }
+  }
+
   const navigateBranch = async (messageId: string, direction: -1 | 1) => {
     if (!conversationId) {
       return
@@ -143,6 +184,8 @@ export default function Conversation() {
         onDelete={(id) => void handleDelete(id)}
         onRegenerate={handleRegenerate}
         onContinue={handleContinue}
+        onExport={(id) => void handleExport(id)}
+        onBranch={(id) => void handleBranch(id)}
         onPrevBranch={handlePrevBranch}
         onNextBranch={handleNextBranch}
       />

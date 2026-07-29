@@ -2,6 +2,7 @@ import { nanoid } from "nanoid"
 
 import { db } from "@/lib/db/schema"
 import type { Conversation, Message } from "@/lib/db/schema"
+import { getPathToLeaf } from "@/lib/db/messages"
 
 export async function createConversation(title = "New chat"): Promise<Conversation> {
   const now = Date.now()
@@ -82,3 +83,50 @@ export async function deleteConversation(id: string): Promise<void> {
     await db.conversations.delete(id)
   })
 }
+
+export async function forkConversationFromMessage(messageId: string): Promise<Conversation> {
+  const ancestorPath = await getPathToLeaf(messageId)
+  if (ancestorPath.length === 0) {
+    throw new Error(`Message ${messageId} not found`)
+  }
+
+  const targetMessage = ancestorPath[ancestorPath.length - 1]
+  const source = await db.conversations.get(targetMessage.conversationId)
+  if (!source) {
+    throw new Error(`Conversation ${targetMessage.conversationId} not found`)
+  }
+
+  const now = Date.now()
+  const newConversationId = nanoid()
+  const idMap = new Map<string, string>()
+
+  for (const message of ancestorPath) {
+    idMap.set(message.id, nanoid())
+  }
+
+  const newMessages: Message[] = ancestorPath.map((message) => ({
+    ...message,
+    id: idMap.get(message.id)!,
+    conversationId: newConversationId,
+    parentId: message.parentId ? (idMap.get(message.parentId) ?? null) : null,
+  }))
+
+  const newConversation: Conversation = {
+    ...source,
+    id: newConversationId,
+    title: `${source.title} (branch)`,
+    createdAt: now,
+    updatedAt: now,
+    activeLeafId: idMap.get(messageId) ?? null,
+  }
+
+  await db.transaction("rw", db.conversations, db.messages, async () => {
+    await db.conversations.add(newConversation)
+    if (newMessages.length > 0) {
+      await db.messages.bulkAdd(newMessages)
+    }
+  })
+
+  return newConversation
+}
+

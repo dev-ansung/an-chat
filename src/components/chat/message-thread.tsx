@@ -17,6 +17,8 @@ interface MessageThreadProps {
   onDelete: (messageId: string) => void
   onRegenerate: (messageId: string) => void
   onContinue: (messageId: string) => void
+  onExport?: (messageId: string) => void
+  onBranch?: (messageId: string) => void
   onPrevBranch: (messageId: string) => void
   onNextBranch: (messageId: string) => void
 }
@@ -30,6 +32,8 @@ export function MessageThread({
   onDelete,
   onRegenerate,
   onContinue,
+  onExport,
+  onBranch,
   onPrevBranch,
   onNextBranch,
 }: MessageThreadProps) {
@@ -53,6 +57,8 @@ export function MessageThread({
                   onDelete={onDelete}
                   onRegenerate={message.role === "assistant" ? onRegenerate : undefined}
                   onContinue={message.role === "assistant" ? onContinue : undefined}
+                  onExport={onExport}
+                  onBranch={onBranch}
                   siblingIndex={siblingIndex}
                   siblingTotal={siblingTotal}
                   onPrevBranch={onPrevBranch}

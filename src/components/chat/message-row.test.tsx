@@ -104,3 +104,23 @@ describe("MessageRow live stats", () => {
     expect(screen.queryByText(/tok\/s|tok$/)).not.toBeInTheDocument()
   })
 })
+
+describe("MessageRow action buttons", () => {
+  it("calls onExport and onBranch with the message id when buttons are clicked", () => {
+    const onExport = vi.fn()
+    const onBranch = vi.fn()
+    const message = makeMessage({ id: "msg-123" })
+
+    render(<MessageRow message={message} onExport={onExport} onBranch={onBranch} />)
+
+    const exportBtn = screen.getByRole("button", { name: "Export" })
+    const branchBtn = screen.getByRole("button", { name: "Branch chat after this message" })
+
+    exportBtn.click()
+    expect(onExport).toHaveBeenCalledWith("msg-123")
+
+    branchBtn.click()
+    expect(onBranch).toHaveBeenCalledWith("msg-123")
+  })
+})
+

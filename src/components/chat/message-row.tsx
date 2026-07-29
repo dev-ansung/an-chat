@@ -183,6 +183,8 @@ interface MessageRowProps {
   onDelete?: (messageId: string) => void
   onRegenerate?: (messageId: string) => void
   onContinue?: (messageId: string) => void
+  onExport?: (messageId: string) => void
+  onBranch?: (messageId: string) => void
   siblingIndex?: number
   siblingTotal?: number
   onPrevBranch?: (messageId: string) => void
@@ -198,6 +200,8 @@ export function MessageRow({
   onDelete,
   onRegenerate,
   onContinue,
+  onExport,
+  onBranch,
   siblingIndex = 1,
   siblingTotal = 1,
   onPrevBranch,
@@ -331,8 +335,20 @@ export function MessageRow({
               {message.role === "assistant" && (
                 <ContinueButton onClick={() => onContinue?.(message.id)} disabled={!onContinue} />
               )}
-              {text && <ActionButton icon={ShareIcon} label="Share" disabled />}
-              <ActionButton icon={GitBranchIcon} label="Branch chat after this message" disabled />
+              {text && (
+                <ActionButton
+                  icon={ShareIcon}
+                  label="Export"
+                  onClick={() => onExport?.(message.id)}
+                  disabled={!onExport}
+                />
+              )}
+              <ActionButton
+                icon={GitBranchIcon}
+                label="Branch chat after this message"
+                onClick={() => onBranch?.(message.id)}
+                disabled={!onBranch}
+              />
               <ActionButton icon={CopyIcon} label="Copy" onClick={handleCopy} />
               <ActionButton
                 icon={PencilIcon}
