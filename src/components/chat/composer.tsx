@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react"
 import { nanoid } from "nanoid"
 import {
   PlusIcon,
-  WandSparklesIcon,
-  LightbulbIcon,
   ArrowUpIcon,
   SquareIcon,
   PaperclipIcon,
@@ -20,7 +18,6 @@ import { useGenerationDefaultsStore } from "@/store/generation-defaults-store"
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -56,7 +53,6 @@ export function Composer({
   onRetryLastMessage,
 }: ComposerProps) {
   const [draft, setDraft] = useState("")
-  const [thinkEnabled, setThinkEnabled] = useState(false)
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
   const [previewAttachmentId, setPreviewAttachmentId] = useState<string | null>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
@@ -346,27 +342,6 @@ export function Composer({
                 e.target.value = ""
               }}
             />
-
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button variant="ghost" size="icon" className="size-8 rounded-full" aria-label="Tools" disabled>
-                    <WandSparklesIcon className="size-4" />
-                  </Button>
-                }
-              />
-              <TooltipContent>Tools</TooltipContent>
-            </Tooltip>
-
-            <Button
-              variant={thinkEnabled ? "secondary" : "ghost"}
-              size="sm"
-              className="h-8 gap-1.5 rounded-full text-muted-foreground"
-              onClick={() => setThinkEnabled((v) => !v)}
-            >
-              <LightbulbIcon className="size-4" />
-              Think
-            </Button>
 
             {supportsVision && (
               <Badge

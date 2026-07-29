@@ -90,16 +90,6 @@ export function GenerationForm() {
         <FieldDescription>Default compression quality for newly attached images.</FieldDescription>
       </Field>
 
-      <Field orientation="horizontal">
-        <FieldLabel htmlFor="think-default">Think mode default</FieldLabel>
-        <input
-          id="think-default"
-          type="checkbox"
-          checked={draft.thinkDefault}
-          onChange={(e) => update({ thinkDefault: e.target.checked })}
-        />
-      </Field>
-
       <Separator />
 
       <div className="flex items-center justify-end gap-2">

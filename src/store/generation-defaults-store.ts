@@ -5,7 +5,6 @@ export interface GenerationDefaults {
   maxTokens: number
   imageMaxDimension: number
   imageQuality: number
-  thinkDefault: boolean
 }
 
 export interface GenerationDefaultsState extends GenerationDefaults {
@@ -17,7 +16,6 @@ export const DEFAULT_GENERATION_SETTINGS: GenerationDefaults = {
   maxTokens: 2048,
   imageMaxDimension: 1568,
   imageQuality: 80,
-  thinkDefault: false,
 }
 
 export const useGenerationDefaultsStore = create<GenerationDefaultsState>((set) => ({
