@@ -5,6 +5,7 @@ import type {
   StopReason,
   StreamDelta,
 } from "@/lib/llm/types"
+import { log } from "@/lib/logger"
 
 function buildUrl(baseUrl: string, path: string) {
   return `${baseUrl.replace(/\/+$/, "")}${path}`
@@ -107,7 +108,8 @@ async function* parseSseStream(
               return
             }
           }
-        } catch {
+        } catch (err) {
+          log("llm", "error", "streaming error: failed to parse SSE chunk", { chunk: data, err })
           continue
         }
       }
@@ -128,6 +130,8 @@ export class OpenAiCompatibleClient implements LlmClient {
   ): AsyncGenerator<StreamDelta, void, unknown> {
     let response: Response
     try {
+      const { apiKey: _apiKey, ...redactedRequest } = request
+      log("llm", "info", `request sent → POST ${buildUrl(request.baseUrl, "/chat/completions")} (model: ${request.model})`, redactedRequest)
       response = await fetch(buildUrl(request.baseUrl, "/chat/completions"), {
         method: "POST",
         headers: buildHeaders(request.apiKey),
@@ -150,12 +154,18 @@ export class OpenAiCompatibleClient implements LlmClient {
         yield { type: "done", finishReason: "aborted" }
         return
       }
+      log("llm", "error", "network error", err)
       yield {
         type: "error",
         error: err instanceof Error ? err.message : "Network request failed",
       }
       return
     }
+
+    log("llm", "info", `response received ← ${response.status} ${response.statusText}`, {
+      status: response.status,
+      statusText: response.statusText,
+    })
 
     if (!response.ok || !response.body) {
       const text = await response.text().catch(() => "")
@@ -173,6 +183,7 @@ export class OpenAiCompatibleClient implements LlmClient {
         yield { type: "done", finishReason: "aborted" }
         return
       }
+      log("llm", "error", "stream read failed", err)
       yield {
         type: "error",
         error: err instanceof Error ? err.message : "Stream read failed",
@@ -182,7 +193,18 @@ export class OpenAiCompatibleClient implements LlmClient {
 }
 
 async function fetchModelsAt(url: string, apiKey?: string | null): Promise<ModelInfo[]> {
-  const response = await fetch(url, { headers: buildHeaders(apiKey) })
+  log("llm", "info", `request sent → GET ${url}`, { url })
+  let response: Response
+  try {
+    response = await fetch(url, { headers: buildHeaders(apiKey) })
+  } catch (err) {
+    log("llm", "error", "network error", err)
+    throw err
+  }
+  log("llm", "info", `response received ← ${response.status} ${response.statusText}`, {
+    status: response.status,
+    statusText: response.statusText,
+  })
   if (!response.ok) {
     throw new Error(`Failed to fetch models (${response.status})`)
   }

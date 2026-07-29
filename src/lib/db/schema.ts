@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable } from "dexie"
 
+import { log } from "@/lib/logger"
+
 export interface Conversation {
   id: string
   title: string
@@ -78,3 +80,31 @@ export class AppDatabase extends Dexie {
 }
 
 export const db = new AppDatabase()
+
+db.use({
+  stack: "dbcore",
+  create(downlevelDatabase) {
+    return {
+      ...downlevelDatabase,
+      table(tableName) {
+        const downlevelTable = downlevelDatabase.table(tableName)
+        return {
+          ...downlevelTable,
+          mutate(req) {
+            const keys =
+              req.type === "add" || req.type === "put"
+                ? req.values.map((v) => (v as { id?: unknown }).id)
+                : req.type === "delete"
+                  ? req.keys
+                  : req.type === "deleteRange"
+                    ? []
+                    : req.keys
+            const keySummary = keys.length > 0 ? ` [${keys.join(", ")}]` : ""
+            log("db", "info", `${tableName}.${req.type}${keySummary}`, req)
+            return downlevelTable.mutate(req)
+          },
+        }
+      },
+    }
+  },
+})

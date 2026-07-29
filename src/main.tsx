@@ -6,15 +6,27 @@ import "./index.css"
 import App from "./App.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ErrorBoundary } from "@/components/error-boundary"
+import { log } from "@/lib/logger"
+
+window.addEventListener("error", (event) => {
+  log("window", "error", event.message, event.error ?? event)
+})
+
+window.addEventListener("unhandledrejection", (event) => {
+  log("window", "error", "Unhandled promise rejection", event.reason)
+})
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>
-      <TooltipProvider>
-        <HashRouter>
-          <App />
-        </HashRouter>
-      </TooltipProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <TooltipProvider>
+          <HashRouter>
+            <App />
+          </HashRouter>
+        </TooltipProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   </StrictMode>
 )

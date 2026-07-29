@@ -1,4 +1,5 @@
 import type { ChatCompletionRequest, LlmClient, StreamDelta } from "@/lib/llm/types"
+import { log } from "@/lib/logger"
 
 export interface RetryPolicy {
   pattern: string
@@ -104,6 +105,11 @@ export async function* streamWithRetry(
     }
 
     if (timedOut) {
+      log("retry", "warn", `attempt ${attempt + 1}/${maxAttempts} discarded (reason: timeout)`, {
+        attempt,
+        maxAttempts,
+        reason: "timeout",
+      })
       onAttemptDiscarded?.(attempt, "timeout")
       if (attempt < maxAttempts - 1) {
         await sleep(policy.backoffBaseMs * Math.pow(policy.backoffMultiplier, attempt))
@@ -114,6 +120,12 @@ export async function* streamWithRetry(
     }
 
     if (sawError) {
+      log("retry", "warn", `attempt ${attempt + 1}/${maxAttempts} discarded (reason: error)`, {
+        attempt,
+        maxAttempts,
+        reason: "error",
+        errorMessage,
+      })
       onAttemptDiscarded?.(attempt, "error")
       if (attempt < maxAttempts - 1) {
         await sleep(policy.backoffBaseMs * Math.pow(policy.backoffMultiplier, attempt))
@@ -124,6 +136,12 @@ export async function* streamWithRetry(
     }
 
     if (regex && regex.test(buffer)) {
+      log("retry", "warn", `attempt ${attempt + 1}/${maxAttempts} discarded (reason: regex-match)`, {
+        attempt,
+        maxAttempts,
+        reason: "regex-match",
+        pattern: policy.pattern,
+      })
       onAttemptDiscarded?.(attempt, "regex-match")
       if (attempt < maxAttempts - 1) {
         await sleep(policy.backoffBaseMs * Math.pow(policy.backoffMultiplier, attempt))
