@@ -48,7 +48,7 @@ describe("Conversation page", () => {
     const conversation = await createConversation("Real conversation")
     renderAt(`/c/${conversation.id}`)
 
-    await screen.findByPlaceholderText(/type a message/i)
+    await screen.findByPlaceholderText(/send a message/i)
     expect(screen.queryByText("Home placeholder")).not.toBeInTheDocument()
   })
 })

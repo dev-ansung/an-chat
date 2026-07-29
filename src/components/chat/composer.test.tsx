@@ -26,7 +26,7 @@ describe("Composer", () => {
       </MemoryRouter>
     )
 
-    const textarea = screen.getByPlaceholderText(/type a message/i)
+    const textarea = screen.getByPlaceholderText(/send a message/i)
     await user.type(textarea, "Hello there")
 
     const sendButton = screen.getByRole("button", { name: /send/i })

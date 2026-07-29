@@ -213,9 +213,9 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
             </div>
           )}
 
-          <InputGroup className="border-none shadow-none">
+          <InputGroup className="border-none shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-none has-[[data-slot=input-group-control]:focus-visible]:ring-0">
             <InputGroupTextarea
-              placeholder="Type a message, or just send the image..."
+              placeholder="Send a message to the model..."
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
