@@ -1,4 +1,13 @@
 import { useMemo, useState } from "react"
+import {
+  RefreshCwIcon,
+  FilterIcon,
+  AlertTriangleIcon,
+  CheckCircle2Icon,
+  ClockIcon,
+  SparklesIcon,
+  HelpCircleIcon,
+} from "lucide-react"
 
 import { useRetryFilterStore, type RetryFilterState } from "@/store/retry-filter-store"
 import type { RetryPolicy } from "@/lib/llm/retry"
@@ -13,6 +22,8 @@ function policyFromStore(store: RetryFilterState): RetryPolicy {
   return policy
 }
 
+const COMMON_REFUSAL_PRESET = "I[''’]m sorry|cannot fulfill|as an AI"
+
 export function RetryFilterForm() {
   const store = useRetryFilterStore()
   const [draft, setDraft] = useState<RetryPolicy>(() => policyFromStore(store))
@@ -26,8 +37,8 @@ export function RetryFilterForm() {
   const handleReset = () => setDraft(policyFromStore(store))
 
   const matchResult = useMemo(() => {
-    if (!draft.pattern) {
-      return null
+    if (!draft.pattern.trim()) {
+      return "empty"
     }
     try {
       const regex = new RegExp(draft.pattern, draft.flags)
@@ -38,84 +49,163 @@ export function RetryFilterForm() {
   }, [draft.pattern, draft.flags, sampleText])
 
   return (
-    <FieldGroup>
-      <Field>
-        <FieldLabel htmlFor="retry-pattern">Regex pattern</FieldLabel>
-        <Input
-          id="retry-pattern"
-          value={draft.pattern}
-          onChange={(e) => update({ pattern: e.target.value })}
-          placeholder="I['’]m sorry"
-        />
-      </Field>
+    <FieldGroup className="space-y-5">
+      {/* Informational banner explaining how automatic retries work */}
+      <div className="rounded-lg border bg-card p-3.5 text-card-foreground shadow-xs">
+        <div className="flex items-start gap-3">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <RefreshCwIcon className="size-4" />
+          </div>
+          <div className="space-y-1 text-xs leading-relaxed">
+            <p className="font-semibold text-foreground">How Automatic Retries & Refusal Filtering Work</p>
+            <p className="text-muted-foreground">
+              When an LLM response matches your <span className="font-medium text-foreground">Regex pattern</span> (such as an AI refusal message) or times out, the output is discarded and automatically retried up to <span className="font-medium text-foreground">Max attempts</span>.
+            </p>
+          </div>
+        </div>
+      </div>
 
-      <Field>
-        <FieldLabel htmlFor="retry-flags">Flags</FieldLabel>
-        <Input
-          id="retry-flags"
-          value={draft.flags}
-          onChange={(e) => update({ flags: e.target.value })}
-          placeholder="i"
-        />
-      </Field>
+      {/* Section 1: Refusal Pattern & Tester */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2 border-b pb-1.5">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <FilterIcon className="size-4 text-muted-foreground" />
+            Refusal Pattern Matching
+          </div>
+          {!draft.pattern && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 text-xs"
+              onClick={() => update({ pattern: COMMON_REFUSAL_PRESET, flags: "i" })}
+            >
+              <SparklesIcon className="size-3 text-amber-500" />
+              Use common refusal pattern
+            </Button>
+          )}
+        </div>
 
-      <Field>
-        <FieldLabel htmlFor="sample-text">Test against sample text</FieldLabel>
-        <Input id="sample-text" value={sampleText} onChange={(e) => setSampleText(e.target.value)} />
-        {matchResult === "invalid" ? (
-          <Badge variant="destructive">Invalid regex</Badge>
-        ) : matchResult === true ? (
-          <Badge variant="destructive">Match</Badge>
-        ) : (
-          <Badge variant="secondary">No match</Badge>
-        )}
-      </Field>
+        <Field>
+          <FieldLabel htmlFor="retry-pattern">Regex pattern</FieldLabel>
+          <Input
+            id="retry-pattern"
+            value={draft.pattern}
+            onChange={(e) => update({ pattern: e.target.value })}
+            placeholder="I[''’]m sorry|cannot fulfill|as an AI"
+          />
+          <FieldDescription>
+            Matches unwanted text in model responses to trigger an automatic discard and retry.
+          </FieldDescription>
+        </Field>
 
-      <Field>
-        <FieldLabel htmlFor="max-attempts">Max attempts</FieldLabel>
-        <Input
-          id="max-attempts"
-          type="number"
-          min={1}
-          value={draft.maxAttempts}
-          onChange={(e) => update({ maxAttempts: Number(e.target.value) || 1 })}
-        />
-      </Field>
+        <Field>
+          <FieldLabel htmlFor="retry-flags">Flags</FieldLabel>
+          <Input
+            id="retry-flags"
+            value={draft.flags}
+            onChange={(e) => update({ flags: e.target.value })}
+            placeholder="i"
+          />
+          <FieldDescription>
+            JavaScript regex flags (e.g. &apos;i&apos; for case-insensitive, &apos;m&apos; for multiline).
+          </FieldDescription>
+        </Field>
 
-      <Field>
-        <FieldLabel htmlFor="backoff-base">Backoff base (ms)</FieldLabel>
-        <Input
-          id="backoff-base"
-          type="number"
-          min={0}
-          value={draft.backoffBaseMs}
-          onChange={(e) => update({ backoffBaseMs: Number(e.target.value) || 0 })}
-        />
-      </Field>
+        <Field className="rounded-lg border bg-muted/30 p-3">
+          <div className="flex items-center justify-between">
+            <FieldLabel htmlFor="sample-text" className="text-xs font-semibold">
+              Test against sample text
+            </FieldLabel>
+            {matchResult === "empty" ? (
+              <Badge variant="outline" className="gap-1 text-muted-foreground">
+                <HelpCircleIcon className="size-3" />
+                No pattern set
+              </Badge>
+            ) : matchResult === "invalid" ? (
+              <Badge variant="destructive" className="gap-1">
+                <AlertTriangleIcon className="size-3" />
+                Invalid regex syntax
+              </Badge>
+            ) : matchResult === true ? (
+              <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                <AlertTriangleIcon className="size-3" />
+                Match found - Response will be discarded &amp; retried
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2Icon className="size-3" />
+                Clean response - No match, response will be accepted
+              </Badge>
+            )}
+          </div>
+          <Input
+            id="sample-text"
+            value={sampleText}
+            onChange={(e) => setSampleText(e.target.value)}
+            className="mt-2 bg-background text-xs"
+          />
+        </Field>
+      </div>
 
-      <Field>
-        <FieldLabel htmlFor="backoff-multiplier">Backoff multiplier</FieldLabel>
-        <Input
-          id="backoff-multiplier"
-          type="number"
-          min={1}
-          step={0.1}
-          value={draft.backoffMultiplier}
-          onChange={(e) => update({ backoffMultiplier: Number(e.target.value) || 1 })}
-        />
-      </Field>
+      {/* Section 2: Timing & Retry Limits */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 border-b pb-1.5 text-sm font-semibold">
+          <ClockIcon className="size-4 text-muted-foreground" />
+          Retry Limits &amp; Timing
+        </div>
 
-      <Field>
-        <FieldLabel htmlFor="timeout-ms">Per-attempt timeout (ms)</FieldLabel>
-        <Input
-          id="timeout-ms"
-          type="number"
-          min={0}
-          value={draft.timeoutMs}
-          onChange={(e) => update({ timeoutMs: Number(e.target.value) || 0 })}
-        />
-        <FieldDescription>Set to 0 to disable the per-attempt timeout.</FieldDescription>
-      </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="max-attempts">Max attempts</FieldLabel>
+            <Input
+              id="max-attempts"
+              type="number"
+              min={1}
+              value={draft.maxAttempts}
+              onChange={(e) => update({ maxAttempts: Number(e.target.value) || 1 })}
+            />
+            <FieldDescription>Total attempts allowed (initial request + retries).</FieldDescription>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="timeout-ms">Per-attempt timeout (ms)</FieldLabel>
+            <Input
+              id="timeout-ms"
+              type="number"
+              min={0}
+              value={draft.timeoutMs}
+              onChange={(e) => update({ timeoutMs: Number(e.target.value) || 0 })}
+            />
+            <FieldDescription>Maximum time per attempt (0 to disable timeout).</FieldDescription>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="backoff-base">Backoff base (ms)</FieldLabel>
+            <Input
+              id="backoff-base"
+              type="number"
+              min={0}
+              value={draft.backoffBaseMs}
+              onChange={(e) => update({ backoffBaseMs: Number(e.target.value) || 0 })}
+            />
+            <FieldDescription>Initial delay before the first retry attempt.</FieldDescription>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="backoff-multiplier">Backoff multiplier</FieldLabel>
+            <Input
+              id="backoff-multiplier"
+              type="number"
+              min={1}
+              step={0.1}
+              value={draft.backoffMultiplier}
+              onChange={(e) => update({ backoffMultiplier: Number(e.target.value) || 1 })}
+            />
+            <FieldDescription>Exponential multiplier for delay on consecutive retries.</FieldDescription>
+          </Field>
+        </div>
+      </div>
 
       <Separator />
 
