@@ -1,4 +1,5 @@
 import type {
+  ChatCompletionMessage,
   ChatCompletionRequest,
   LlmClient,
   ModelInfo,
@@ -6,6 +7,33 @@ import type {
   StreamDelta,
 } from "@/lib/llm/types"
 import { log } from "@/lib/logger"
+
+// Never log the raw messages array - it's the full conversation history,
+// resent on every turn, and can contain base64-encoded image_url data URIs
+// that grow every message. Log a summary instead: enough to debug what was
+// sent without retaining megabytes of image data per log entry.
+function summarizeMessages(messages: ChatCompletionMessage[]) {
+  let charCount = 0
+  let imageCount = 0
+  const roleCounts: Record<string, number> = {}
+
+  for (const message of messages) {
+    roleCounts[message.role] = (roleCounts[message.role] ?? 0) + 1
+    if (typeof message.content === "string") {
+      charCount += message.content.length
+    } else {
+      for (const part of message.content) {
+        if (part.type === "text") {
+          charCount += part.text.length
+        } else {
+          imageCount += 1
+        }
+      }
+    }
+  }
+
+  return { messageCount: messages.length, roleCounts, totalChars: charCount, imageCount }
+}
 
 function buildUrl(baseUrl: string, path: string) {
   return `${baseUrl.replace(/\/+$/, "")}${path}`
@@ -130,8 +158,13 @@ export class OpenAiCompatibleClient implements LlmClient {
   ): AsyncGenerator<StreamDelta, void, unknown> {
     let response: Response
     try {
-      const { apiKey: _apiKey, ...redactedRequest } = request
-      log("llm", "info", `request sent → POST ${buildUrl(request.baseUrl, "/chat/completions")} (model: ${request.model})`, redactedRequest)
+      const { apiKey: _apiKey, messages: _messages, ...redactedRequest } = request
+      log(
+        "llm",
+        "info",
+        `request sent → POST ${buildUrl(request.baseUrl, "/chat/completions")} (model: ${request.model})`,
+        { ...redactedRequest, messages: summarizeMessages(request.messages) }
+      )
       response = await fetch(buildUrl(request.baseUrl, "/chat/completions"), {
         method: "POST",
         headers: buildHeaders(request.apiKey),

@@ -4,6 +4,7 @@ import { setupServer } from "msw/node"
 
 import { OpenAiCompatibleClient, fetchModels, resolveModels } from "@/lib/llm/openai-compatible-client"
 import type { ChatCompletionRequest } from "@/lib/llm/types"
+import { useLogStore } from "@/store/log-store"
 
 const BASE_URL = "http://fake-server.test/v1"
 
@@ -57,6 +58,40 @@ describe("OpenAiCompatibleClient", () => {
     })
     expect(deltas.some((d) => d.type === "delta" && d.content === "hi")).toBe(true)
     expect(deltas.some((d) => d.type === "done")).toBe(true)
+  })
+
+  it("never logs raw image data URIs when a request includes an image", async () => {
+    useLogStore.setState({ entries: [] })
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, () => {
+        return new HttpResponse("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const hugeBase64 = "a".repeat(50_000)
+    const request: ChatCompletionRequest = {
+      baseUrl: BASE_URL,
+      model: "test-model",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "what is this" },
+            { type: "image_url", image_url: { url: `data:image/png;base64,${hugeBase64}` } },
+          ],
+        },
+      ],
+    }
+
+    const controller = new AbortController()
+    for await (const _ of client.streamChatCompletion(request, { signal: controller.signal })) {
+      // drain
+    }
+
+    const logged = JSON.stringify(useLogStore.getState().entries)
+    expect(logged).not.toContain(hugeBase64)
+    expect(logged.length).toBeLessThan(hugeBase64.length)
   })
 
   it("parses multiple SSE chunks in order and stops on [DONE]", async () => {

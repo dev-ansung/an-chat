@@ -51,4 +51,35 @@ describe("log-store", () => {
     useLogStore.getState().clear()
     expect(useLogStore.getState().entries).toHaveLength(0)
   })
+
+  it("truncates an oversized detail payload instead of storing it raw", () => {
+    // simulate a base64 image, well past the size cap
+    const hugeDetail = { base64: "a".repeat(10_000) }
+    useLogStore.getState().addEntry({ source: "db", level: "info", message: "messages.add [msg-1]", detail: hugeDetail })
+
+    const [entry] = useLogStore.getState().entries
+    expect(entry.detail).not.toEqual(hugeDetail)
+    expect(typeof entry.detail).toBe("string")
+    expect(entry.detail as string).toMatch(/truncated/)
+  })
+
+  it("keeps a small detail payload as-is", () => {
+    const smallDetail = { status: 200, statusText: "OK" }
+    useLogStore.getState().addEntry({ source: "llm", level: "info", message: "response received", detail: smallDetail })
+
+    const [entry] = useLogStore.getState().entries
+    expect(entry.detail).toEqual(smallDetail)
+  })
+
+  it("truncates an oversized detail on the collapsed-entry path too", () => {
+    useLogStore.getState().addEntry({ source: "db", level: "info", message: "messages.put [msg-1]", detail: "small" })
+    const hugeDetail = { base64: "b".repeat(10_000) }
+    useLogStore.getState().addEntry({ source: "db", level: "info", message: "messages.put [msg-1]", detail: hugeDetail })
+
+    const entries = useLogStore.getState().entries
+    expect(entries).toHaveLength(1)
+    expect(entries[0].repeatCount).toBe(2)
+    expect(entries[0].detail).not.toEqual(hugeDetail)
+    expect(typeof entries[0].detail).toBe("string")
+  })
 })

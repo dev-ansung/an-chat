@@ -85,6 +85,25 @@ export class AppDatabase extends Dexie {
 
 export const db = new AppDatabase()
 
+// Base64 image/file content should never be written to the log store raw,
+// regardless of how big it is - redact it structurally rather than relying
+// solely on the log store's generic size cap to catch it after the fact.
+function redactForLogging(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redactForLogging)
+  }
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).map(([key, v]) => {
+      if (key === "base64" && typeof v === "string") {
+        return [key, `[${v.length} chars, redacted]`]
+      }
+      return [key, redactForLogging(v)]
+    })
+    return Object.fromEntries(entries)
+  }
+  return value
+}
+
 db.use({
   stack: "dbcore",
   create(downlevelDatabase) {
@@ -102,7 +121,12 @@ db.use({
                   ? req.keys
                   : []
             const keySummary = keys.length > 0 ? ` [${keys.join(", ")}]` : ""
-            log("db", "info", `${tableName}.${req.type}${keySummary}`, req)
+            // Log a redacted copy of the row data being written, not the raw
+            // `req` - it also carries a Dexie transaction object (`req.trans`)
+            // that isn't meaningful to log and may not serialize cleanly.
+            const loggedDetail =
+              req.type === "add" || req.type === "put" ? { values: redactForLogging(req.values) } : { keys }
+            log("db", "info", `${tableName}.${req.type}${keySummary}`, loggedDetail)
             return downlevelTable.mutate(req)
           },
         }
