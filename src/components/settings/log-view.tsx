@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { useLogStore, type LogEntry } from "@/store/log-store"
 import { Button } from "@/components/ui/button"
@@ -35,7 +35,7 @@ function LogRow({ entry }: { entry: LogEntry }) {
   return (
     <div
       className={cn(
-        "flex gap-2 border-b border-border px-2 py-1 font-mono text-xs leading-relaxed last:border-b-0",
+        "flex min-w-0 max-w-full items-start gap-2 border-b border-border px-2.5 py-1.5 font-mono text-xs leading-relaxed last:border-b-0",
         hasDetail && "cursor-pointer hover:bg-muted/50"
       )}
       onClick={hasDetail ? () => setExpanded((v) => !v) : undefined}
@@ -45,15 +45,15 @@ function LogRow({ entry }: { entry: LogEntry }) {
         {entry.level}
       </span>
       <span className="w-12 shrink-0 truncate text-muted-foreground">{entry.source}</span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 overflow-hidden">
         <div className="flex items-start justify-between gap-2">
-          <span className="whitespace-pre-wrap break-words text-foreground">{entry.message}</span>
+          <span className="min-w-0 flex-1 break-all whitespace-pre-wrap text-foreground">{entry.message}</span>
           {hasDetail && (
             <span className="shrink-0 text-muted-foreground/70">{expanded ? "▲" : "▼"}</span>
           )}
         </div>
         {expanded && hasDetail && (
-          <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 whitespace-pre-wrap text-muted-foreground">
+          <pre className="mt-1.5 max-w-full overflow-x-auto rounded bg-muted/80 p-2 font-mono text-xs text-muted-foreground whitespace-pre-wrap break-all">
             {formatDetail(entry.detail)}
           </pre>
         )}
@@ -71,8 +71,12 @@ export function LogView() {
   const entries = useLogStore((state) => state.entries)
   const clear = useLogStore((state) => state.clear)
 
+  const sortedEntries = useMemo(() => {
+    return [...entries].reverse()
+  }, [entries])
+
   const handleCopy = () => {
-    const text = entries
+    const text = sortedEntries
       .map(
         (e) =>
           `${formatTimestamp(e.timestamp)} ${e.level.toUpperCase()} ${e.source} ${e.message}${e.repeatCount > 1 ? ` (x${e.repeatCount})` : ""}`
@@ -82,7 +86,7 @@ export function LogView() {
   }
 
   const handleExport = () => {
-    const blob = new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" })
+    const blob = new Blob([JSON.stringify(sortedEntries, null, 2)], { type: "application/json" })
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
     link.href = url
@@ -92,7 +96,7 @@ export function LogView() {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 max-w-full flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
           {entries.length} {entries.length === 1 ? "entry" : "entries"}
@@ -109,11 +113,11 @@ export function LogView() {
           </Button>
         </div>
       </div>
-      <div className="max-h-[60vh] overflow-y-auto rounded-md border border-border">
-        {entries.length === 0 ? (
+      <div className="max-h-[60vh] min-w-0 max-w-full overflow-y-auto overflow-x-hidden rounded-md border border-border">
+        {sortedEntries.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted-foreground">No log entries yet.</p>
         ) : (
-          entries.map((entry) => <LogRow key={entry.id} entry={entry} />)
+          sortedEntries.map((entry) => <LogRow key={entry.id} entry={entry} />)
         )}
       </div>
     </div>
