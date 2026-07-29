@@ -12,8 +12,81 @@ import { getConversation, updateConversation } from "@/lib/db/conversations"
 import { openAiCompatibleClient } from "@/lib/llm/openai-compatible-client"
 import { streamWithRetry, type RetryPolicy } from "@/lib/llm/retry"
 import { buildContinuationMessages, getMessageText } from "@/lib/llm/continuation"
-import type { ChatCompletionMessage, ChatMessageContentPart } from "@/lib/llm/types"
+import type { ChatCompletionMessage, ChatCompletionRequest, ChatMessageContentPart, LlmClient, StopReason } from "@/lib/llm/types"
 import type { EndpointConfig, Message, MessageContentPart } from "@/lib/db/schema"
+
+export interface StreamHandlers {
+  onDelta: (text: string) => Promise<void> | void
+  onDone: (data: {
+    text: string
+    finishReason: StopReason
+    elapsedMs: number
+    tokenCount: number | null
+    tokensPerSecond: number | null
+  }) => Promise<void> | void
+  onError: (errorMsg: string, text: string) => Promise<void> | void
+  onAborted: (text: string, elapsedMs: number) => Promise<void> | void
+  onRetryAttempt?: (attempt: number, reason: string) => void
+}
+
+export async function processStreamCompletion(
+  client: LlmClient,
+  request: ChatCompletionRequest,
+  retryPolicy: RetryPolicy,
+  handlers: StreamHandlers,
+  signal: AbortSignal,
+  initialText = ""
+) {
+  let text = initialText
+  const startedAt = Date.now()
+
+  try {
+    for await (const delta of streamWithRetry(
+      client,
+      request,
+      retryPolicy,
+      (attempt, reason) => {
+        text = initialText
+        handlers.onRetryAttempt?.(attempt, reason)
+      },
+      signal
+    )) {
+      if (signal.aborted) {
+        break
+      }
+      if (delta.type === "delta" && delta.content) {
+        text += delta.content
+        await handlers.onDelta(text)
+      } else if (delta.type === "done") {
+        const elapsedMs = Date.now() - startedAt
+        const tokenCount = delta.usage?.completionTokens ?? null
+        const tokensPerSecond =
+          tokenCount != null && elapsedMs > 0 ? tokenCount / (elapsedMs / 1000) : null
+        await handlers.onDone({
+          text,
+          finishReason: delta.finishReason ?? "stop",
+          elapsedMs,
+          tokenCount,
+          tokensPerSecond,
+        })
+      } else if (delta.type === "error") {
+        await handlers.onError(delta.error ?? "Request failed", text)
+      }
+    }
+
+    if (signal.aborted) {
+      const elapsedMs = Date.now() - startedAt
+      await handlers.onAborted(text, elapsedMs)
+    }
+  } catch (err) {
+    if (signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+      const elapsedMs = Date.now() - startedAt
+      await handlers.onAborted(text, elapsedMs)
+    } else {
+      await handlers.onError(err instanceof Error ? err.message : "Request failed", text)
+    }
+  }
+}
 
 function toChatContent(parts: MessageContentPart[]): string | ChatMessageContentPart[] {
   if (parts.length === 1 && parts[0].type === "text") {
@@ -104,11 +177,8 @@ export function useChatStream() {
       const controller = new AbortController()
       abortRef.current = controller
 
-      let text = initialText
-      const startedAt = Date.now()
-
       try {
-        for await (const delta of streamWithRetry(
+        await processStreamCompletion(
           openAiCompatibleClient,
           {
             baseUrl: endpoint.baseUrl,
@@ -117,73 +187,49 @@ export function useChatStream() {
             messages: requestMessages,
           },
           retryPolicy,
-          (_attempt, reason) => {
-            if (reason === "regex-match") {
-              toast.info("Response matched the retry filter, retrying...")
-            } else if (reason === "timeout") {
-              toast.info("Request timed out, retrying...")
-            }
-            text = initialText
+          {
+            onDelta: async (text) => {
+              await updateMessage(assistantMessageId, {
+                content: [{ type: "text", text }],
+              })
+            },
+            onDone: async ({ text, finishReason, elapsedMs, tokenCount, tokensPerSecond }) => {
+              await updateMessage(assistantMessageId, {
+                content: [{ type: "text", text }],
+                status: "complete",
+                finishReason,
+                generationTimeMs: elapsedMs,
+                tokenCount,
+                tokensPerSecond,
+              })
+            },
+            onError: async (errorMsg, text) => {
+              await updateMessage(assistantMessageId, {
+                content: [{ type: "text", text: text || "" }],
+                status: "error",
+                finishReason: null,
+              })
+              toast.error(errorMsg)
+            },
+            onAborted: async (text, elapsedMs) => {
+              await updateMessage(assistantMessageId, {
+                content: [{ type: "text", text: text || "" }],
+                status: "aborted",
+                finishReason: "aborted",
+                generationTimeMs: elapsedMs,
+              })
+            },
+            onRetryAttempt: (_attempt, reason) => {
+              if (reason === "regex-match") {
+                toast.info("Response matched the retry filter, retrying...")
+              } else if (reason === "timeout") {
+                toast.info("Request timed out, retrying...")
+              }
+            },
           },
-          controller.signal
-        )) {
-          if (controller.signal.aborted) {
-            break
-          }
-          if (delta.type === "delta" && delta.content) {
-            text += delta.content
-            await updateMessage(assistantMessageId, {
-              content: [{ type: "text", text }],
-            })
-          } else if (delta.type === "done") {
-            const elapsedMs = Date.now() - startedAt
-            const tokenCount = delta.usage?.completionTokens ?? null
-            const tokensPerSecond =
-              tokenCount != null && elapsedMs > 0 ? tokenCount / (elapsedMs / 1000) : null
-            await updateMessage(assistantMessageId, {
-              content: [{ type: "text", text }],
-              status: "complete",
-              finishReason: delta.finishReason ?? "stop",
-              generationTimeMs: elapsedMs,
-              tokenCount,
-              tokensPerSecond,
-            })
-          } else if (delta.type === "error") {
-            await updateMessage(assistantMessageId, {
-              content: [{ type: "text", text: text || "" }],
-              status: "error",
-              finishReason: null,
-            })
-            toast.error(delta.error ?? "Request failed")
-          }
-        }
-
-        if (controller.signal.aborted) {
-          const elapsedMs = Date.now() - startedAt
-          await updateMessage(assistantMessageId, {
-            content: [{ type: "text", text: text || "" }],
-            status: "aborted",
-            finishReason: "aborted",
-            generationTimeMs: elapsedMs,
-          })
-        }
-      } catch (err) {
-        if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
-          const elapsedMs = Date.now() - startedAt
-          await updateMessage(assistantMessageId, {
-            content: [{ type: "text", text: text || "" }],
-            status: "aborted",
-            finishReason: "aborted",
-            generationTimeMs: elapsedMs,
-          })
-        } else {
-          await updateMessage(assistantMessageId, {
-            content: [{ type: "text", text: text || "" }],
-            status: "error",
-            finishReason: null,
-          })
-          toast.error(err instanceof Error ? err.message : "Request failed")
-        }
+          controller.signal,
+          initialText
+        )
       } finally {
         setIsStreaming(false)
         abortRef.current = null
