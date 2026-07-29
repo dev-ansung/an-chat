@@ -90,9 +90,11 @@
   - Risk: Broad state updates in a monolithic store can trigger cascading re-renders across unrelated UI components if component selectors are omitted.
   - Trade-off: Requires writing granular selector hooks (e.g., `useSettingsStore(s => s.activeEndpoint)`) rather than subscribing to the entire store object.
 
-## Log View Sorting & Text Wrapping Refinement
-- Updated `LogView` (`src/components/settings/log-view.tsx`) to sort log entries in descending time order (`[...entries].reverse()`), ensuring the newest log events appear at the very top of the list.
-- Fixed container text overflow by setting `break-all`, `whitespace-pre-wrap`, and `min-w-0` on log rows and pre-formatted detail payload blocks. Long unbroken strings (such as base64 images and ID lists) now wrap within the dialog bounds instead of expanding out of the modal box.
+## System Log & History Preservation on Image Requests
+- Updated `regenerate` and `continueMessage` in `src/hooks/use-chat-stream.ts` to fetch conversation state (`getConversation`) and pass `conversation.systemPrompt` to `buildRequestMessages` and `buildContinuationMessages`.
+- Updated `buildContinuationMessages` in `src/lib/llm/continuation.ts` to prepend the conversation's system prompt message (`role: "system"`) when defined.
+- Added `sanitizeLogPayload` in `src/lib/llm/openai-compatible-client.ts` to summarize base64 image data URLs in system log detail objects (e.g. `[image/png data: 184920 chars]`). This prevents megabyte-long base64 dumps from corrupting or truncating the log entry detail view, ensuring system instructions, conversation history, and user prompts display completely in the Settings log view.
+
 
 
 

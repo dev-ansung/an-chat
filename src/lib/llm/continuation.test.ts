@@ -86,6 +86,33 @@ describe("buildContinuationMessages", () => {
     expect(messages).toHaveLength(1)
   })
 
+  it("prepends the conversation system prompt when provided", () => {
+    const path: Message[] = [
+      makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Tell me a story" }] }),
+      makeMessage({
+        id: "a1",
+        role: "assistant",
+        content: [{ type: "text", text: "Once upon a time" }],
+      }),
+    ]
+
+    const messages = buildContinuationMessages(path, "You are a helpful assistant.")
+
+    expect(messages[0]).toEqual({ role: "system", content: "You are a helpful assistant." })
+    expect(messages).toHaveLength(4)
+    expect(messages.at(-1)).toEqual({ role: "assistant", content: "Once upon a time" })
+  })
+
+  it("omits the system message when systemPrompt is blank or not provided", () => {
+    const path: Message[] = [
+      makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Hi" }] }),
+    ]
+
+    expect(buildContinuationMessages(path, undefined)[0].role).toBe("user")
+    expect(buildContinuationMessages(path, null)[0].role).toBe("user")
+    expect(buildContinuationMessages(path, "   ")[0].role).toBe("user")
+  })
+
   it("inlines file attachments as fenced text content alongside a text part", () => {
     const path: Message[] = [
       makeMessage({

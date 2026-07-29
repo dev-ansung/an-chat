@@ -19,7 +19,18 @@ function toChatContent(parts: MessageContentPart[]): string | ChatMessageContent
   })
 }
 
-export function buildContinuationMessages(path: Message[]): ChatCompletionMessage[] {
+export function buildContinuationMessages(
+  path: Message[],
+  systemPrompt?: string | null
+): ChatCompletionMessage[] {
+  const requestMessages: ChatCompletionMessage[] = []
+  if (systemPrompt && systemPrompt.trim()) {
+    requestMessages.push({
+      role: "system",
+      content: systemPrompt.trim(),
+    })
+  }
+
   const base = path.map((message) => ({
     role: message.role,
     content: toChatContent(message.content),
@@ -27,10 +38,11 @@ export function buildContinuationMessages(path: Message[]): ChatCompletionMessag
 
   const lastMessage = path[path.length - 1]
   if (!lastMessage || lastMessage.role !== "assistant") {
-    return base
+    return [...requestMessages, ...base]
   }
 
   return [
+    ...requestMessages,
     ...base,
     {
       role: "assistant" as const,

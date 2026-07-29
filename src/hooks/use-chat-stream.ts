@@ -302,9 +302,17 @@ export function useChatStream() {
     async ({ messageId, endpoint, retryPolicy, model }: RegenerateOptions) => {
       const sibling = await regenerateMessage(messageId)
       const path = await getPathToLeaf(sibling.parentId)
+      const conversation = await getConversation(sibling.conversationId)
       const effectiveModel = model ?? sibling.model ?? endpoint.defaultModel ?? ""
       await updateMessage(sibling.id, { model: effectiveModel })
-      await streamInto(sibling.id, buildRequestMessages(path), endpoint, retryPolicy, "", effectiveModel)
+      await streamInto(
+        sibling.id,
+        buildRequestMessages(path, conversation?.systemPrompt),
+        endpoint,
+        retryPolicy,
+        "",
+        effectiveModel
+      )
     },
     [streamInto]
   )
@@ -316,7 +324,8 @@ export function useChatStream() {
       if (!target || target.role !== "assistant") {
         return
       }
-      const requestMessages = buildContinuationMessages(path)
+      const conversation = await getConversation(target.conversationId)
+      const requestMessages = buildContinuationMessages(path, conversation?.systemPrompt)
       const existingText = getMessageText(target)
       const effectiveModel = model ?? target.model ?? endpoint.defaultModel ?? ""
       await streamInto(target.id, requestMessages, endpoint, retryPolicy, existingText, effectiveModel)
