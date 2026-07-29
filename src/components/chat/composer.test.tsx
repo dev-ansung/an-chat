@@ -163,4 +163,20 @@ describe("Composer", () => {
     expect(screen.queryByRole("button", { name: /regenerate/i })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: /send/i })).toBeInTheDocument()
   })
+
+  it("sends message when Cmd+Enter is pressed", async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={onSend} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    const textarea = screen.getByPlaceholderText(/send a message/i)
+    await user.type(textarea, "Multi-line prompt{Meta>}{Enter}{/Meta}")
+
+    expect(onSend).toHaveBeenCalledWith("Multi-line prompt", [])
+  })
 })

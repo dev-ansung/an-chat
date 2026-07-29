@@ -32,3 +32,7 @@
 - Added `systemPrompt?: string | null` to `Conversation` schema in IndexedDB.
 - Made the AI avatar icon in message rows and composer clickable, opening a `SystemPromptDialog` to configure or clear custom system instructions for the conversation.
 - Updated `buildRequestMessages` in `use-chat-stream.ts` to prepend the conversation's system prompt as a `{ role: "system", content: systemPrompt }` message when generating completions.
+
+## Cmd+Enter Send Shortcut
+- Updated `Composer` keydown handler to require `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) to send messages or trigger retry.
+- Plain `Enter` now inserts a newline by default, preventing accidental sends during multi-line prompt drafting.

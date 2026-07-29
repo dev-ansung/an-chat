@@ -293,11 +293,11 @@ export function Composer({
 
           <InputGroup className="border-none shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-none has-[[data-slot=input-group-control]:focus-visible]:ring-0">
             <InputGroupTextarea
-              placeholder="Send a message to the model..."
+              placeholder="Send a message to the model (Cmd+Enter to send)..."
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault()
                   if (isRetryableUserMessage) {
                     onRetryLastMessage?.()
@@ -454,7 +454,7 @@ export function Composer({
         {modelName && (
           <div className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <Badge variant="secondary">{modelName}</Badge>
-            <span>&middot; drag a file or image in, or paste with Ctrl/Cmd-V</span>
+            <span>&middot; Cmd+Enter to send &middot; drag a file or image in, or paste with Ctrl/Cmd-V</span>
           </div>
         )}
       </div>
