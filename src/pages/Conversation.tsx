@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
 
 import { useConversation } from "@/hooks/use-conversation"
@@ -21,6 +21,7 @@ import type { MessageContentPart } from "@/lib/db/schema"
 
 export default function Conversation() {
   const { conversationId } = useParams()
+  const navigate = useNavigate()
   const conversation = useConversation(conversationId)
   const branch = useActiveBranch(conversation?.activeLeafId)
   const { send, regenerate, continueMessage, stop, isStreaming } = useChatStream()
@@ -35,6 +36,21 @@ export default function Conversation() {
       void refresh()
     }
   }, [loaded, refresh])
+
+  // useConversation briefly returns undefined while the query is still
+  // resolving, same as it does when the conversation genuinely doesn't
+  // exist (deleted from another tab, stale link, etc.) - give the query a
+  // tick to settle before treating undefined as "not found" and redirecting,
+  // so we don't bounce away during the normal initial-load flicker.
+  useEffect(() => {
+    if (!conversationId || conversation !== undefined) {
+      return
+    }
+    const timeout = setTimeout(() => {
+      navigate("/", { replace: true })
+    }, 300)
+    return () => clearTimeout(timeout)
+  }, [conversationId, conversation, navigate])
 
   const handleSend = (text: string, imageParts: MessageContentPart[]) => {
     if (!conversationId) {
@@ -112,7 +128,7 @@ export default function Conversation() {
   const handlePrevBranch = (messageId: string) => void navigateBranch(messageId, -1)
   const handleNextBranch = (messageId: string) => void navigateBranch(messageId, 1)
 
-  if (!conversationId) {
+  if (!conversationId || !conversation) {
     return null
   }
 
