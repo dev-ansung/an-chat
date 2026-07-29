@@ -147,13 +147,33 @@ export function useChatStream() {
             toast.error(delta.error ?? "Request failed")
           }
         }
+
+        if (controller.signal.aborted) {
+          const elapsedMs = Date.now() - startedAt
+          await updateMessage(assistantMessageId, {
+            content: [{ type: "text", text: text || "" }],
+            status: "aborted",
+            finishReason: "aborted",
+            generationTimeMs: elapsedMs,
+          })
+        }
       } catch (err) {
-        await updateMessage(assistantMessageId, {
-          content: [{ type: "text", text: text || "" }],
-          status: "error",
-          finishReason: null,
-        })
-        toast.error(err instanceof Error ? err.message : "Request failed")
+        if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+          const elapsedMs = Date.now() - startedAt
+          await updateMessage(assistantMessageId, {
+            content: [{ type: "text", text: text || "" }],
+            status: "aborted",
+            finishReason: "aborted",
+            generationTimeMs: elapsedMs,
+          })
+        } else {
+          await updateMessage(assistantMessageId, {
+            content: [{ type: "text", text: text || "" }],
+            status: "error",
+            finishReason: null,
+          })
+          toast.error(err instanceof Error ? err.message : "Request failed")
+        }
       } finally {
         setIsStreaming(false)
         abortRef.current = null
