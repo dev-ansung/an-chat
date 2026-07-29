@@ -53,6 +53,7 @@ describe("OpenAiCompatibleClient", () => {
       model: "test-model",
       messages: [{ role: "user", content: "Hello" }],
       stream: true,
+      reasoning_effort: "none",
     })
     expect(deltas.some((d) => d.type === "delta" && d.content === "hi")).toBe(true)
     expect(deltas.some((d) => d.type === "done")).toBe(true)

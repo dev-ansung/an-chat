@@ -16,6 +16,7 @@ export interface ChatCompletionRequest {
   messages: ChatCompletionMessage[]
   temperature?: number
   maxTokens?: number
+  reasoningEffort?: string
   stream?: boolean
 }
 

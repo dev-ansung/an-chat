@@ -140,6 +140,7 @@ export class OpenAiCompatibleClient implements LlmClient {
           model: request.model,
           messages: request.messages,
           stream: request.stream ?? true,
+          reasoning_effort: request.reasoningEffort ?? "none",
           // Ask for a trailing usage chunk (real completion_tokens/total_tokens)
           // so the UI can show accurate token/speed stats instead of a
           // client-side character-count estimate. Standard OpenAI streaming

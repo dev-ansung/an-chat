@@ -63,3 +63,7 @@
 ## Fix Viewport Scroll Jump on Regenerate
 - Updated `scrollAnchor` prop in `MessageThread` (`src/components/chat/message-thread.tsx`) to target the last message or streaming message (`index === branch.length - 1 || message.status === "streaming"`), rather than only preceding user messages.
 - Removed `[content-visibility:auto]` and `[contain-intrinsic-size:auto_10rem]` layout containment from `MessageScrollerItem` (`src/components/ui/message-scroller.tsx`) to prevent intrinsic size estimation shifts from jerking the scroll viewport upward when an assistant message collapses or streams.
+
+## Default Disabled Thinking Signal (reasoning_effort: "none")
+- Updated `OpenAiCompatibleClient` in `src/lib/llm/openai-compatible-client.ts` to include `"reasoning_effort": "none"` in chat completion request payloads by default.
+- Disables automatic thinking/reasoning blocks on reasoning models (e.g. Qwen 3.5, DeepSeek R1, o1/o3-mini in LM Studio/Ollama/vLLM) while allowing `reasoningEffort` to be configured or enabled in the future.
