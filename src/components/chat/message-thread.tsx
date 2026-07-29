@@ -42,7 +42,7 @@ export function MessageThread({
       <MessageScroller className="flex-1">
         <MessageScrollerViewport>
           <MessageScrollerContent className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-            {branch.map(({ message, siblingIndex, siblingTotal }) => (
+            {branch.map(({ message, siblingIndex, siblingTotal }, index) => (
               <MessageScrollerItem
                 key={message.id}
                 messageId={message.id}
@@ -54,7 +54,7 @@ export function MessageThread({
                   onStartEdit={onStartEdit}
                   onSaveEdit={onSaveEdit}
                   onDiscardEdit={onDiscardEdit}
-                  onDelete={onDelete}
+                  onDelete={index === branch.length - 1 ? onDelete : undefined}
                   onRegenerate={message.role === "assistant" ? onRegenerate : undefined}
                   onContinue={message.role === "assistant" ? onContinue : undefined}
                   onExport={onExport}

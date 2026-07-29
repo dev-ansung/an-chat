@@ -179,23 +179,6 @@ describe("deleteMessageAndDescendants", () => {
     expect(updatedConversation?.activeLeafId).toBe(m1.id)
   })
 
-  it("reassigns activeLeafId to a surviving sibling's deepest leaf when one exists", async () => {
-    const conversation = await createConversation("Test")
-    const root = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "root" }])
-    const branchA = await appendMessage(conversation.id, root.id, "assistant", [
-      { type: "text", text: "a" },
-    ])
-    const branchB = await appendMessage(conversation.id, root.id, "assistant", [
-      { type: "text", text: "b" },
-    ])
-    await setActiveLeaf(conversation.id, branchA.id)
-
-    await deleteMessageAndDescendants(branchA.id)
-
-    const updatedConversation = await db.conversations.get(conversation.id)
-    expect(updatedConversation?.activeLeafId).toBe(branchB.id)
-  })
-
   it("does not reassign activeLeafId when the active leaf was outside the deleted subtree", async () => {
     const conversation = await createConversation("Test")
     const m1 = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "one" }])

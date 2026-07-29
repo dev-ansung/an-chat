@@ -14,6 +14,7 @@ vi.mock("browser-image-compression", () => {
 
 import { db } from "@/lib/db/schema"
 import { createConversation } from "@/lib/db/conversations"
+import { appendMessage, setActiveLeaf } from "@/lib/db/messages"
 import Conversation from "@/pages/Conversation"
 
 beforeEach(async () => {
@@ -50,5 +51,23 @@ describe("Conversation page", () => {
 
     await screen.findByPlaceholderText(/send a message/i)
     expect(screen.queryByText("Home placeholder")).not.toBeInTheDocument()
+  })
+
+  it("only enables Delete button on the last message of a thread", async () => {
+    const conversation = await createConversation("Multi-message thread")
+    const m1 = await appendMessage(conversation.id, null, "user", [{ type: "text", text: "First message" }])
+    const m2 = await appendMessage(conversation.id, m1.id, "assistant", [{ type: "text", text: "Second message" }])
+    await setActiveLeaf(conversation.id, m2.id)
+
+    renderAt(`/c/${conversation.id}`)
+
+    await screen.findByText("First message")
+    await screen.findByText("Second message")
+
+    const deleteButtons = screen.getAllByRole("button", { name: "Delete" })
+    expect(deleteButtons).toHaveLength(2)
+
+    expect(deleteButtons[0]).toBeDisabled()
+    expect(deleteButtons[1]).not.toBeDisabled()
   })
 })

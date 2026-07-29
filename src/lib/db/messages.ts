@@ -188,20 +188,8 @@ export async function deleteMessageAndDescendants(messageId: string): Promise<vo
 
     const conversation = await db.conversations.get(target.conversationId)
     if (conversation?.activeLeafId && idsToDelete.includes(conversation.activeLeafId)) {
-      let newActiveLeafId: string | null = null
-
-      if (target.parentId) {
-        const survivingSiblings = await getChildren(target.conversationId, target.parentId)
-        if (survivingSiblings.length > 0) {
-          const lastSibling = survivingSiblings[survivingSiblings.length - 1]
-          newActiveLeafId = await findDeepestLeaf(target.conversationId, lastSibling.id)
-        } else {
-          newActiveLeafId = target.parentId
-        }
-      }
-
       await db.conversations.update(target.conversationId, {
-        activeLeafId: newActiveLeafId,
+        activeLeafId: target.parentId,
         updatedAt: Date.now(),
       })
     }
