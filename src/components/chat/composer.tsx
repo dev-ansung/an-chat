@@ -41,7 +41,6 @@ interface ComposerProps {
   onSend: (text: string, attachments: MessageContentPart[]) => void
   isStreaming: boolean
   onStop: () => void
-  modelName?: string | null
   supportsVision?: boolean
   lastMessageRole?: "user" | "assistant" | "system"
   onRetryLastMessage?: () => void
@@ -56,7 +55,6 @@ export function Composer({
   onSend,
   isStreaming,
   onStop,
-  modelName,
   supportsVision,
   lastMessageRole,
   onRetryLastMessage,
@@ -370,12 +368,9 @@ export function Composer({
           </div>
         </div>
 
-        {modelName && (
-          <div className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <Badge variant="secondary">{modelName}</Badge>
-            <span>&middot; Cmd+Enter to send &middot; drag a file or image in, or paste with Ctrl/Cmd-V</span>
-          </div>
-        )}
+        <div className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <span>Cmd+Enter to send &middot; drag a file or image in, or paste with Ctrl/Cmd-V</span>
+        </div>
       </div>
 
       <ImageAttachmentPreview

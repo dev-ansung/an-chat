@@ -242,7 +242,6 @@ export default function Conversation() {
         onSend={handleSend}
         isStreaming={isStreaming}
         onStop={stop}
-        modelName={effectiveModel}
         supportsVision={
           !!effectiveModel &&
           !!activeEndpoint?.visionModels?.includes(effectiveModel)
