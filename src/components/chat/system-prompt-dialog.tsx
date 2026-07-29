@@ -63,7 +63,7 @@ export function SystemPromptDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-lg">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -76,7 +76,7 @@ export function SystemPromptDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 py-1">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-1">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="system-prompt-input" className="text-xs font-medium text-muted-foreground">
               Instructions
@@ -87,7 +87,7 @@ export function SystemPromptDialog({
               onChange={(e) => setDraft(e.target.value)}
               placeholder="e.g. You are a helpful, concise AI assistant. Format code cleanly and keep explanations short."
               rows={5}
-              className="resize-y text-xs"
+              className="max-h-64 resize-y text-xs"
             />
           </div>
 

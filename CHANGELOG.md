@@ -46,6 +46,8 @@ All notable changes to this project are documented here, in the style of [Keep a
 - Editing a message with attachments no longer drops the attachments if the edit only changes the text.
 - Fixed the endpoint settings form silently losing the "set as default" flag when "Fetch models" corrected the base URL right before a model was picked.
 - Fixed the composer showing a duplicate focus ring/box around the message input.
+- Fixed a long system prompt growing the AI System Prompt dialog past the viewport, pushing the Save/Cancel buttons out of reach; the dialog now caps its height and scrolls internally instead.
+- Fixed the conversation sidebar having no way to open on narrow viewports (no trigger button was rendered, only an inaccessible keyboard shortcut); the composer toolbar and per-message action row now wrap instead of overflowing horizontally, and the Settings tab strip scrolls instead of clipping.
 
 ### Removed
 

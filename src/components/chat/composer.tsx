@@ -222,7 +222,7 @@ export function Composer({
             />
           </InputGroup>
 
-          <div className="mt-2 flex items-center gap-1">
+          <div className="mt-2 flex flex-wrap items-center gap-1">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -290,7 +290,7 @@ export function Composer({
                       aria-label="Select model"
                     >
                       <CpuIcon className="size-3.5 text-muted-foreground" />
-                      <span className="max-w-44 truncate">{selectedModel ?? "Select model"}</span>
+                      <span className="max-w-24 truncate sm:max-w-44">{selectedModel ?? "Select model"}</span>
                       <ChevronDownIcon className="size-3.5 text-muted-foreground" />
                     </Button>
                   }
@@ -340,31 +340,31 @@ export function Composer({
               </TooltipContent>
             </Tooltip>
 
-            <div className="flex-1" />
-
-            {isStreaming ? (
-              <Button size="icon" className="size-9 rounded-full" onClick={onStop} aria-label="Stop">
-                <SquareIcon className="size-4" />
-              </Button>
-            ) : isRetryableUserMessage ? (
-              <Button
-                size="icon"
-                className="size-9 rounded-full"
-                onClick={() => onRetryLastMessage?.()}
-                aria-label="Regenerate"
-              >
-                <RefreshCwIcon className="size-4" />
-              </Button>
-            ) : (
-              <Button
-                size="icon"
-                className="size-9 rounded-full"
-                onClick={() => void handleSend()}
-                aria-label="Send"
-              >
-                <ArrowUpIcon className="size-4" />
-              </Button>
-            )}
+            <div className="ml-auto">
+              {isStreaming ? (
+                <Button size="icon" className="size-9 rounded-full" onClick={onStop} aria-label="Stop">
+                  <SquareIcon className="size-4" />
+                </Button>
+              ) : isRetryableUserMessage ? (
+                <Button
+                  size="icon"
+                  className="size-9 rounded-full"
+                  onClick={() => onRetryLastMessage?.()}
+                  aria-label="Regenerate"
+                >
+                  <RefreshCwIcon className="size-4" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon"
+                  className="size-9 rounded-full"
+                  onClick={() => void handleSend()}
+                  aria-label="Send"
+                >
+                  <ArrowUpIcon className="size-4" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 

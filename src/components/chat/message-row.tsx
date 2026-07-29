@@ -337,7 +337,7 @@ export function MessageRow({
               </div>
             )}
 
-            <MessageFooter className="mt-1 gap-0.5">
+            <MessageFooter className="mt-1 flex-wrap gap-0.5">
               <BranchSwitcher
                 index={siblingIndex}
                 total={siblingTotal}

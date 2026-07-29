@@ -1,6 +1,6 @@
 import { Route, Routes } from "react-router-dom"
 import { Toaster } from "@/components/ui/sonner"
-import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
+import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar"
 import { ConversationSidebar } from "@/components/chat/conversation-sidebar"
 import { ThemeToggle } from "@/components/theme-toggle"
 import Home from "@/pages/Home"
@@ -11,6 +11,9 @@ function App() {
     <SidebarProvider>
       <ConversationSidebar />
       <SidebarInset>
+        <div className="absolute top-3 left-3 z-10 md:hidden">
+          <SidebarTrigger />
+        </div>
         <div className="absolute top-3 right-3 z-10">
           <ThemeToggle />
         </div>

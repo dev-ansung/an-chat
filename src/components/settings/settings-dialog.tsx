@@ -62,8 +62,8 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             <DialogTitle>Settings</DialogTitle>
           </DialogHeader>
 
-          <Tabs defaultValue="endpoints">
-            <TabsList>
+          <Tabs defaultValue="endpoints" className="min-w-0">
+            <TabsList className="w-full min-w-0 overflow-x-auto">
               <TabsTrigger value="endpoints">Endpoints</TabsTrigger>
               <TabsTrigger value="retry">Retry &amp; Filters</TabsTrigger>
               <TabsTrigger value="generation">Generation defaults</TabsTrigger>
