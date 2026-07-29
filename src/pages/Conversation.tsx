@@ -127,21 +127,9 @@ export default function Conversation() {
 
   const handleSaveEdit = async (messageId: string, text: string) => {
     if (!conversationId) return
-    if (!activeEndpoint) {
-      toast.error("Configure an endpoint in Settings before sending")
-      return
-    }
-
     setEditingId(null)
-    const editedUserMessage = await editMessage(messageId, [{ type: "text", text }])
-    void send({
-      conversationId,
-      parentId: editedUserMessage.id,
-      content: [],
-      endpoint: activeEndpoint,
-      retryPolicy,
-      model: effectiveModel,
-    })
+    await editMessage(messageId, [{ type: "text", text }])
+    toast.success("Message updated")
   }
 
   const handleDelete = async (messageId: string) => {

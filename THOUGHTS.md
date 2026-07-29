@@ -46,3 +46,7 @@
 - Made image thumbnails and file chips in `MessageRow` interactive with hover effects and eye overlay icons.
 - Clicking an image displays a full-size modal preview with image dimensions, copy, and download actions.
 - Clicking a file attachment displays a scrollable formatted code/text preview modal with line count, copy, and download actions.
+
+## Message Edits Update History Without Triggering LLM
+- Updated `handleSaveEdit` in `src/pages/Conversation.tsx` so editing a message updates the conversation history and active branch in IndexedDB without automatically launching an LLM completion request.
+- Users can edit message content in-place and optionally regenerate responses manually when ready.
