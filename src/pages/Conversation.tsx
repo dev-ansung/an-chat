@@ -26,7 +26,7 @@ export default function Conversation() {
   const navigate = useNavigate()
   const conversation = useConversation(conversationId)
   const branch = useActiveBranch(conversation?.activeLeafId)
-  const { send, regenerate, continueMessage, stop, isStreaming } = useChatStream()
+  const { send, retryLastMessage, regenerate, continueMessage, stop, isStreaming } = useChatStream()
   const activeEndpoint = useSettingsStore((state) => state.activeEndpoint)
   const loaded = useSettingsStore((state) => state.loaded)
   const refresh = useSettingsStore((state) => state.refresh)
@@ -169,6 +169,22 @@ export default function Conversation() {
   const handlePrevBranch = (messageId: string) => void navigateBranch(messageId, -1)
   const handleNextBranch = (messageId: string) => void navigateBranch(messageId, 1)
 
+  const handleRetryLastMessage = () => {
+    if (!conversationId) return
+    if (!activeEndpoint) {
+      toast.error("Configure an endpoint in Settings before regenerating")
+      return
+    }
+    const lastUserMsg = branch.at(-1)?.message
+    if (!lastUserMsg || lastUserMsg.role !== "user") return
+    void retryLastMessage({
+      conversationId,
+      userMessageId: lastUserMsg.id,
+      endpoint: activeEndpoint,
+      retryPolicy,
+    })
+  }
+
   if (!conversationId || !conversation) {
     return null
   }
@@ -198,6 +214,8 @@ export default function Conversation() {
           !!activeEndpoint?.defaultModel &&
           !!activeEndpoint.visionModels?.includes(activeEndpoint.defaultModel)
         }
+        lastMessageRole={branch.at(-1)?.message.role}
+        onRetryLastMessage={handleRetryLastMessage}
       />
     </div>
   )

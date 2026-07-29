@@ -10,6 +10,7 @@ import {
   ImageIcon,
   EyeIcon,
   XIcon,
+  RefreshCwIcon,
 } from "lucide-react"
 
 import imageCompression from "browser-image-compression"
@@ -41,9 +42,19 @@ interface ComposerProps {
   onStop: () => void
   modelName?: string | null
   supportsVision?: boolean
+  lastMessageRole?: "user" | "assistant" | "system"
+  onRetryLastMessage?: () => void
 }
 
-export function Composer({ onSend, isStreaming, onStop, modelName, supportsVision }: ComposerProps) {
+export function Composer({
+  onSend,
+  isStreaming,
+  onStop,
+  modelName,
+  supportsVision,
+  lastMessageRole,
+  onRetryLastMessage,
+}: ComposerProps) {
   const [draft, setDraft] = useState("")
   const [thinkEnabled, setThinkEnabled] = useState(false)
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
@@ -189,6 +200,9 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
   const previewAttachment =
     imageAttachments.find((a) => a.id === previewAttachmentId) ?? null
 
+  const isRetryableUserMessage =
+    !isStreaming && draft.trim() === "" && attachments.length === 0 && lastMessageRole === "user"
+
   return (
     <div className="border-t p-4">
       <div className="mx-auto max-w-3xl">
@@ -274,7 +288,11 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault()
-                  void handleSend()
+                  if (isRetryableUserMessage) {
+                    onRetryLastMessage?.()
+                  } else {
+                    void handleSend()
+                  }
                 }
               }}
               rows={2}
@@ -365,6 +383,15 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
             {isStreaming ? (
               <Button size="icon" className="size-9 rounded-full" onClick={onStop} aria-label="Stop">
                 <SquareIcon className="size-4" />
+              </Button>
+            ) : isRetryableUserMessage ? (
+              <Button
+                size="icon"
+                className="size-9 rounded-full"
+                onClick={() => onRetryLastMessage?.()}
+                aria-label="Regenerate"
+              >
+                <RefreshCwIcon className="size-4" />
               </Button>
             ) : (
               <Button

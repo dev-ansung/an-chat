@@ -132,4 +132,35 @@ describe("Composer", () => {
     expect(await screen.findByText("Attach file")).toBeInTheDocument()
     expect(screen.getByText("Attach image")).toBeInTheDocument()
   })
+
+  it("renders a regenerate icon button when draft is empty and lastMessageRole is user, and clicking it invokes onRetryLastMessage", async () => {
+    const user = userEvent.setup()
+    const onRetryLastMessage = vi.fn()
+    const onSend = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Composer
+          onSend={onSend}
+          isStreaming={false}
+          onStop={() => {}}
+          lastMessageRole="user"
+          onRetryLastMessage={onRetryLastMessage}
+        />
+      </MemoryRouter>
+    )
+
+    const regenButton = screen.getByRole("button", { name: /regenerate/i })
+    expect(regenButton).toBeInTheDocument()
+
+    await user.click(regenButton)
+    expect(onRetryLastMessage).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
+
+    const textarea = screen.getByPlaceholderText(/send a message/i)
+    await user.type(textarea, "New text")
+
+    expect(screen.queryByRole("button", { name: /regenerate/i })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /send/i })).toBeInTheDocument()
+  })
 })

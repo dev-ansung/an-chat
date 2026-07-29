@@ -60,6 +60,13 @@ interface ContinueOptions {
   retryPolicy: RetryPolicy
 }
 
+interface RetryLastMessageOptions {
+  conversationId: string
+  userMessageId: string
+  endpoint: EndpointConfig
+  retryPolicy: RetryPolicy
+}
+
 export function useChatStream() {
   const [isStreaming, setIsStreaming] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -150,6 +157,30 @@ export function useChatStream() {
     []
   )
 
+  const appendAssistantAndStream = useCallback(
+    async (
+      conversationId: string,
+      userMessageId: string,
+      endpoint: EndpointConfig,
+      retryPolicy: RetryPolicy
+    ) => {
+      const path = await getPathToLeaf(userMessageId)
+      const model = endpoint.defaultModel ?? ""
+
+      const assistantMessage = await appendMessage(
+        conversationId,
+        userMessageId,
+        "assistant",
+        [{ type: "text", text: "" }],
+        { status: "streaming", model }
+      )
+      await setActiveLeaf(conversationId, assistantMessage.id)
+
+      await streamInto(assistantMessage.id, buildRequestMessages(path), endpoint, retryPolicy)
+    },
+    [streamInto]
+  )
+
   const send = useCallback(
     async ({ conversationId, parentId, content, endpoint, retryPolicy }: SendOptions) => {
       const userMessage = await appendMessage(conversationId, parentId, "user", content)
@@ -165,21 +196,16 @@ export function useChatStream() {
         }
       }
 
-      const path = await getPathToLeaf(userMessage.id)
-      const model = endpoint.defaultModel ?? ""
-
-      const assistantMessage = await appendMessage(
-        conversationId,
-        userMessage.id,
-        "assistant",
-        [{ type: "text", text: "" }],
-        { status: "streaming", model }
-      )
-      await setActiveLeaf(conversationId, assistantMessage.id)
-
-      await streamInto(assistantMessage.id, buildRequestMessages(path), endpoint, retryPolicy)
+      await appendAssistantAndStream(conversationId, userMessage.id, endpoint, retryPolicy)
     },
-    [streamInto]
+    [appendAssistantAndStream]
+  )
+
+  const retryLastMessage = useCallback(
+    async ({ conversationId, userMessageId, endpoint, retryPolicy }: RetryLastMessageOptions) => {
+      await appendAssistantAndStream(conversationId, userMessageId, endpoint, retryPolicy)
+    },
+    [appendAssistantAndStream]
   )
 
   const regenerate = useCallback(
@@ -205,5 +231,5 @@ export function useChatStream() {
     [streamInto]
   )
 
-  return { send, regenerate, continueMessage, stop, isStreaming }
+  return { send, retryLastMessage, regenerate, continueMessage, stop, isStreaming }
 }
