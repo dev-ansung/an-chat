@@ -114,4 +114,22 @@ describe("Composer", () => {
     expect(parts).toHaveLength(1)
     expect(parts[0].type).toBe("image")
   })
+
+  it("the + button opens the attach menu, not a new-conversation action", async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={() => {}} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    expect(screen.queryByRole("button", { name: /new conversation/i })).not.toBeInTheDocument()
+
+    const attachButton = screen.getByRole("button", { name: /^attach$/i })
+    await user.click(attachButton)
+
+    expect(await screen.findByText("Attach file")).toBeInTheDocument()
+    expect(screen.getByText("Attach image")).toBeInTheDocument()
+  })
 })

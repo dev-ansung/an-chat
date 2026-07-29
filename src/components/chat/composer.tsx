@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { useNavigate } from "react-router-dom"
 import { nanoid } from "nanoid"
 import {
   PlusIcon,
@@ -13,7 +12,6 @@ import {
   XIcon,
 } from "lucide-react"
 
-import { createConversation } from "@/lib/db/conversations"
 import imageCompression from "browser-image-compression"
 
 import { compressImage, fileToBase64 } from "@/lib/image/compress"
@@ -45,7 +43,6 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
   const [thinkEnabled, setThinkEnabled] = useState(false)
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
   const [previewAttachmentId, setPreviewAttachmentId] = useState<string | null>(null)
-  const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const generationDefaults = useGenerationDefaultsStore()
 
@@ -148,11 +145,6 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
     setAttachments([])
   }
 
-  const handleNewConversation = async () => {
-    const conversation = await createConversation()
-    navigate(`/c/${conversation.id}`)
-  }
-
   const previewAttachment = attachments.find((a) => a.id === previewAttachmentId) ?? null
 
   return (
@@ -230,22 +222,38 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
           </InputGroup>
 
           <div className="mt-2 flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger
+            <DropdownMenu>
+              <DropdownMenuTrigger
                 render={
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 rounded-full"
-                    aria-label="New conversation"
-                    onClick={() => void handleNewConversation()}
-                  >
+                  <Button variant="ghost" size="icon" className="size-8 rounded-full" aria-label="Attach">
                     <PlusIcon className="size-4" />
                   </Button>
                 }
               />
-              <TooltipContent>New conversation</TooltipContent>
-            </Tooltip>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                  <PaperclipIcon className="size-4" />
+                  Attach file
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                  <ImageIcon className="size-4" />
+                  Attach image
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) {
+                  addFiles(e.target.files)
+                }
+                e.target.value = ""
+              }}
+            />
 
             <Tooltip>
               <TooltipTrigger
@@ -279,39 +287,6 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
             )}
 
             <div className="flex-1" />
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button variant="ghost" size="icon" className="size-8 rounded-full" aria-label="Attach">
-                    <PaperclipIcon className="size-4" />
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-                  <PaperclipIcon className="size-4" />
-                  Attach file
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-                  <ImageIcon className="size-4" />
-                  Attach image
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) {
-                  addFiles(e.target.files)
-                }
-                e.target.value = ""
-              }}
-            />
 
             {isStreaming ? (
               <Button size="icon" className="size-9 rounded-full" onClick={onStop} aria-label="Stop">
