@@ -21,11 +21,17 @@ export interface ChatCompletionRequest {
 
 export type StopReason = "stop" | "length" | "content_filter" | "aborted" | null
 
+export interface StreamUsage {
+  completionTokens: number
+  totalTokens: number
+}
+
 export interface StreamDelta {
   type: "delta" | "done" | "error"
   content?: string
   finishReason?: StopReason
   error?: string
+  usage?: StreamUsage
 }
 
 export interface LlmClient {

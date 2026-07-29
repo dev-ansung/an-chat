@@ -16,9 +16,13 @@ function makeClient(
   }
 }
 
-async function* textResponse(text: string, finishReason: StreamDelta["finishReason"] = "stop") {
+async function* textResponse(
+  text: string,
+  finishReason: StreamDelta["finishReason"] = "stop",
+  usage?: StreamDelta["usage"]
+) {
   yield { type: "delta" as const, content: text }
-  yield { type: "done" as const, finishReason }
+  yield { type: "done" as const, finishReason, usage }
 }
 
 // eslint-disable-next-line require-yield
@@ -52,6 +56,19 @@ describe("streamWithRetry", () => {
 
     expect(deltas.filter((d) => d.type === "delta").map((d) => d.content)).toEqual(["Hello world"])
     expect(deltas.at(-1)?.type).toBe("done")
+  })
+
+  it("forwards usage from the underlying client's done delta", async () => {
+    const usage = { completionTokens: 11, totalTokens: 25 }
+    const client = makeClient([() => textResponse("Hello world", "stop", usage)])
+    const deltas: StreamDelta[] = []
+
+    for await (const delta of streamWithRetry(client, request, basePolicy)) {
+      deltas.push(delta)
+    }
+
+    const done = deltas.find((d) => d.type === "done")
+    expect(done?.usage).toEqual(usage)
   })
 
   it("retries when the response matches the regex filter", async () => {

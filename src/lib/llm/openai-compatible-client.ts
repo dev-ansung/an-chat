@@ -27,6 +27,18 @@ function normalizeFinishReason(reason: unknown): StopReason {
   return null
 }
 
+function parseUsage(usage: unknown): StreamDelta["usage"] {
+  if (!usage || typeof usage !== "object") {
+    return undefined
+  }
+  const completionTokens = (usage as { completion_tokens?: unknown }).completion_tokens
+  const totalTokens = (usage as { total_tokens?: unknown }).total_tokens
+  if (typeof completionTokens !== "number" || typeof totalTokens !== "number") {
+    return undefined
+  }
+  return { completionTokens, totalTokens }
+}
+
 async function* parseSseStream(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal
@@ -34,6 +46,14 @@ async function* parseSseStream(
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ""
+
+  // finish_reason and usage can arrive in separate SSE chunks - the OpenAI
+  // streaming shape sends usage as a trailing chunk with empty `choices`,
+  // after the chunk carrying finish_reason. Hold the "done" yield until
+  // [DONE] (or the stream closes) so a usage chunk that follows isn't missed.
+  let pendingFinishReason: StopReason | undefined
+  let pendingUsage: StreamDelta["usage"]
+  let sawFinish = false
 
   try {
     while (true) {
@@ -58,7 +78,7 @@ async function* parseSseStream(
 
         const data = line.slice("data:".length).trim()
         if (data === "[DONE]") {
-          yield { type: "done" }
+          yield { type: "done", finishReason: pendingFinishReason, usage: pendingUsage }
           return
         }
 
@@ -67,19 +87,34 @@ async function* parseSseStream(
           const choice = parsed.choices?.[0]
           const content: string | undefined = choice?.delta?.content
           const finishReason = normalizeFinishReason(choice?.finish_reason)
+          const usage = parseUsage(parsed.usage)
 
           if (content) {
             yield { type: "delta", content }
           }
 
           if (finishReason) {
-            yield { type: "done", finishReason }
-            return
+            pendingFinishReason = finishReason
+            sawFinish = true
+          }
+          if (usage) {
+            pendingUsage = usage
+            // usage arrives after finish_reason with no further content -
+            // safe to close out here rather than waiting on [DONE], which
+            // not every server sends once usage has already been reported.
+            if (sawFinish) {
+              yield { type: "done", finishReason: pendingFinishReason, usage: pendingUsage }
+              return
+            }
           }
         } catch {
           continue
         }
       }
+    }
+
+    if (sawFinish || pendingUsage) {
+      yield { type: "done", finishReason: pendingFinishReason, usage: pendingUsage }
     }
   } finally {
     reader.releaseLock()
@@ -101,6 +136,11 @@ export class OpenAiCompatibleClient implements LlmClient {
           model: request.model,
           messages: request.messages,
           stream: request.stream ?? true,
+          // Ask for a trailing usage chunk (real completion_tokens/total_tokens)
+          // so the UI can show accurate token/speed stats instead of a
+          // client-side character-count estimate. Standard OpenAI streaming
+          // option, supported by LM Studio/Ollama/vLLM.
+          ...(request.stream ?? true ? { stream_options: { include_usage: true } } : {}),
           ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
           ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
         }),

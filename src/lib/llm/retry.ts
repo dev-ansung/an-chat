@@ -64,6 +64,7 @@ export async function* streamWithRetry(
 
     let buffer = ""
     let finishReason: StreamDelta["finishReason"] = null
+    let usage: StreamDelta["usage"]
     let sawError = false
     let errorMessage: string | undefined
 
@@ -81,6 +82,7 @@ export async function* streamWithRetry(
           yield delta
         } else if (delta.type === "done") {
           finishReason = delta.finishReason ?? null
+          usage = delta.usage
         } else if (delta.type === "error") {
           sawError = true
           errorMessage = delta.error
@@ -131,7 +133,7 @@ export async function* streamWithRetry(
       return
     }
 
-    yield { type: "done", finishReason }
+    yield { type: "done", finishReason, usage }
     return
   }
 }

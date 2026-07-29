@@ -67,8 +67,40 @@ describe("MessageRow live stats", () => {
     render(<MessageRow message={message} />)
 
     expect(screen.getByText("3.21s")).toBeInTheDocument()
-    expect(screen.getByText("42 tokens")).toBeInTheDocument()
-    expect(screen.getByText("13.08 tok/sec")).toBeInTheDocument()
+    expect(screen.getByText("42 tok")).toBeInTheDocument()
+    expect(screen.getByText("13.1 tok/s")).toBeInTheDocument()
     expect(screen.queryByText(/^~/)).not.toBeInTheDocument()
+  })
+
+  it("groups token/time/rate into a single pill, in that order", () => {
+    const message = makeMessage({
+      status: "complete",
+      content: [{ type: "text", text: "Done." }],
+      tokenCount: 42,
+      generationTimeMs: 3210,
+      tokensPerSecond: 13.08,
+      finishReason: "stop",
+    })
+
+    render(<MessageRow message={message} />)
+
+    const pill = screen.getByText("42 tok").closest("span")?.parentElement
+    expect(pill).not.toBeNull()
+    expect(pill?.textContent).toBe("42 tok·3.21s·13.1 tok/s")
+  })
+
+  it("does not show a stat group when there are no metrics to show", () => {
+    const message = makeMessage({
+      status: "complete",
+      content: [{ type: "text", text: "Done." }],
+      tokenCount: null,
+      generationTimeMs: null,
+      tokensPerSecond: null,
+      finishReason: null,
+    })
+
+    render(<MessageRow message={message} />)
+
+    expect(screen.queryByText(/tok\/s|tok$/)).not.toBeInTheDocument()
   })
 })

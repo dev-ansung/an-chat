@@ -108,6 +108,61 @@ describe("OpenAiCompatibleClient", () => {
     expect(done?.finishReason).toBe("stop")
   })
 
+  it("requests stream_options.include_usage so servers send a usage chunk", async () => {
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, async ({ request }) => {
+        capturedBody = await request.json()
+        return new HttpResponse(sseChunk({ choices: [{ delta: { content: "hi" } }] }) + "data: [DONE]\n\n", {
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    for await (const _ of client.streamChatCompletion(
+      { baseUrl: BASE_URL, model: "m", messages: [] },
+      { signal: controller.signal }
+    )) {
+      // drain
+    }
+
+    expect(capturedBody).toMatchObject({ stream_options: { include_usage: true } })
+  })
+
+  it("captures usage from a trailing chunk sent after finish_reason", async () => {
+    server.use(
+      http.post(`${BASE_URL}/chat/completions`, () => {
+        const body =
+          sseChunk({ choices: [{ delta: { content: "hi" } }] }) +
+          sseChunk({ choices: [{ delta: {}, finish_reason: "stop" }] }) +
+          sseChunk({
+            choices: [],
+            usage: { prompt_tokens: 14, completion_tokens: 11, total_tokens: 25 },
+          }) +
+          "data: [DONE]\n\n"
+        return new HttpResponse(body, { headers: { "Content-Type": "text/event-stream" } })
+      })
+    )
+
+    const client = new OpenAiCompatibleClient()
+    const controller = new AbortController()
+    const deltas = []
+    for await (const delta of client.streamChatCompletion(
+      { baseUrl: BASE_URL, model: "m", messages: [] },
+      { signal: controller.signal }
+    )) {
+      deltas.push(delta)
+    }
+
+    const done = deltas.find((d) => d.type === "done")
+    expect(done?.finishReason).toBe("stop")
+    expect(done?.usage).toEqual({ completionTokens: 11, totalTokens: 25 })
+    // exactly one "done" - the usage chunk shouldn't produce a second one
+    expect(deltas.filter((d) => d.type === "done")).toHaveLength(1)
+  })
+
   it("yields an error delta on a non-ok response", async () => {
     server.use(
       http.post(`${BASE_URL}/chat/completions`, () => {

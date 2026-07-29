@@ -45,6 +45,33 @@ function StatPill({
   )
 }
 
+interface StatItem {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+}
+
+// Token count, elapsed time, and generation speed are one related metric
+// group (all describe "how this response was generated") and are shown as
+// segments of a single pill, always in token -> time -> rate order, rather
+// than three separate pills - separate metrics that happen to update
+// together read as more noise than one grouped stat does.
+function StatGroup({ items }: { items: StatItem[] }) {
+  if (items.length === 0) {
+    return null
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
+      {items.map((item, index) => (
+        <span key={index} className="inline-flex items-center gap-1">
+          {index > 0 && <span className="text-muted-foreground/40">&middot;</span>}
+          <item.icon className="size-3.5" />
+          {item.label}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function ActionButton({
   icon: Icon,
   label,
@@ -102,45 +129,48 @@ function useTick(active: boolean, intervalMs = 100) {
   }, [active, intervalMs])
 }
 
-function formatStats(message: DbMessage, text: string) {
+function formatStats(message: DbMessage, text: string): { group: StatItem[]; stopReason: StatItem | null } {
   const isStreaming = message.status === "streaming"
-  const stopReason = message.finishReason
-
-  const items: { icon: React.ComponentType<{ className?: string }>; label: string }[] = []
+  const group: StatItem[] = []
 
   if (isStreaming) {
     const elapsedMs = Date.now() - message.createdAt
     const elapsedS = elapsedMs / 1000
+    // No real token count until the server's usage chunk lands on `done` -
+    // estimate from streamed text length in the meantime, clearly marked
+    // with "~" since it won't match the server's real tokenizer.
     const estimatedTokens = Math.round(text.length / CHARS_PER_TOKEN_ESTIMATE)
     const speed = elapsedS > 0.1 ? estimatedTokens / elapsedS : null
 
-    if (speed != null && estimatedTokens > 0) {
-      items.push({ icon: GaugeIcon, label: `~${speed.toFixed(1)} tok/sec` })
-    }
     if (estimatedTokens > 0) {
-      items.push({ icon: HashIcon, label: `~${estimatedTokens} tokens` })
+      group.push({ icon: HashIcon, label: `~${estimatedTokens} tok` })
     }
-    items.push({ icon: ClockIcon, label: `${elapsedS.toFixed(1)}s` })
-    return items
+    group.push({ icon: ClockIcon, label: `${elapsedS.toFixed(1)}s` })
+    if (speed != null && estimatedTokens > 0) {
+      group.push({ icon: GaugeIcon, label: `~${speed.toFixed(1)} tok/s` })
+    }
+    return { group, stopReason: null }
   }
 
   const tokens = message.tokenCount
   const timeMs = message.generationTimeMs
   const speed = message.tokensPerSecond
 
-  if (speed != null) {
-    items.push({ icon: GaugeIcon, label: `${speed.toFixed(2)} tok/sec` })
-  }
   if (tokens != null) {
-    items.push({ icon: HashIcon, label: `${tokens} tokens` })
+    group.push({ icon: HashIcon, label: `${tokens} tok` })
   }
   if (timeMs != null) {
-    items.push({ icon: ClockIcon, label: `${(timeMs / 1000).toFixed(2)}s` })
+    group.push({ icon: ClockIcon, label: `${(timeMs / 1000).toFixed(2)}s` })
   }
-  if (stopReason) {
-    items.push({ icon: OctagonIcon, label: `Stop reason: ${stopReason}` })
+  if (speed != null) {
+    group.push({ icon: GaugeIcon, label: `${speed.toFixed(1)} tok/s` })
   }
-  return items
+
+  const stopReason = message.finishReason
+    ? { icon: OctagonIcon, label: `Stop reason: ${message.finishReason}` }
+    : null
+
+  return { group, stopReason }
 }
 
 interface MessageRowProps {
@@ -175,7 +205,7 @@ export function MessageRow({
   const text = getText(message)
   const hasImage = message.content.some((part) => part.type === "image")
   useTick(message.status === "streaming")
-  const stats = formatStats(message, text)
+  const { group: statGroup, stopReason } = formatStats(message, text)
 
   const handleCopy = async () => {
     try {
@@ -256,13 +286,12 @@ export function MessageRow({
               </>
             )}
 
-            {message.role === "assistant" && stats.length > 0 && (
+            {message.role === "assistant" && (statGroup.length > 0 || stopReason) && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {stats.map((stat, index) => (
-                  <StatPill key={index} icon={stat.icon}>
-                    {stat.label}
-                  </StatPill>
-                ))}
+                <StatGroup items={statGroup} />
+                {stopReason && (
+                  <StatPill icon={stopReason.icon}>{stopReason.label}</StatPill>
+                )}
               </div>
             )}
 

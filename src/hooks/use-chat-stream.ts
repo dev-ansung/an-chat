@@ -112,11 +112,16 @@ export function useChatStream() {
             })
           } else if (delta.type === "done") {
             const elapsedMs = Date.now() - startedAt
+            const tokenCount = delta.usage?.completionTokens ?? null
+            const tokensPerSecond =
+              tokenCount != null && elapsedMs > 0 ? tokenCount / (elapsedMs / 1000) : null
             await updateMessage(assistantMessageId, {
               content: [{ type: "text", text }],
               status: "complete",
               finishReason: delta.finishReason ?? "stop",
               generationTimeMs: elapsedMs,
+              tokenCount,
+              tokensPerSecond,
             })
           } else if (delta.type === "error") {
             await updateMessage(assistantMessageId, {
