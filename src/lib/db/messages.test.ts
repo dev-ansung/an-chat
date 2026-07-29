@@ -91,6 +91,23 @@ describe("editMessage", () => {
     const siblings = await getSiblings(m1.id)
     expect(siblings.map((s) => s.id).sort()).toEqual([m1.id, edited.id].sort())
   })
+
+  it("preserves image and file attachments when editing text", async () => {
+    const conversation = await createConversation("Test")
+    const m1 = await appendMessage(conversation.id, null, "user", [
+      { type: "text", text: "original text" },
+      { type: "image", mimeType: "image/png", base64: "dGVzdA==", width: 10, height: 10 },
+      { type: "file", name: "doc.txt", mimeType: "text/plain", text: "file content" },
+    ])
+
+    const edited = await editMessage(m1.id, [{ type: "text", text: "new text" }])
+
+    expect(edited.content).toEqual([
+      { type: "text", text: "new text" },
+      { type: "image", mimeType: "image/png", base64: "dGVzdA==", width: 10, height: 10 },
+      { type: "file", name: "doc.txt", mimeType: "text/plain", text: "file content" },
+    ])
+  })
 })
 
 describe("regenerateMessage", () => {

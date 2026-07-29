@@ -92,12 +92,20 @@ export async function editMessage(messageId: string, content: MessageContentPart
     throw new Error(`Message ${messageId} not found`)
   }
 
+  // Preserve non-text attachment parts (images, files) from original message if not present in content
+  const hasNonTextParts = content.some((p) => p.type !== "text")
+  const originalNonTextParts = original.content.filter((p) => p.type !== "text")
+  const finalContent =
+    !hasNonTextParts && originalNonTextParts.length > 0
+      ? [...content, ...originalNonTextParts]
+      : content
+
   const sibling: Message = {
     id: nanoid(),
     conversationId: original.conversationId,
     parentId: original.parentId,
     role: original.role,
-    content,
+    content: finalContent,
     createdAt: Date.now(),
     status: "complete",
     finishReason: null,

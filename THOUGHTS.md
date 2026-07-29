@@ -36,3 +36,7 @@
 ## Cmd+Enter Send Shortcut
 - Updated `Composer` keydown handler to require `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) to send messages or trigger retry.
 - Plain `Enter` now inserts a newline by default, preventing accidental sends during multi-line prompt drafting.
+
+## Preserve Attachments During Message Edits
+- When editing a message, `editMessage` in `src/lib/db/messages.ts` now preserves non-text attachment parts (images and attached files) from the original message if the edit only supplies updated text parts.
+- This prevents attached images and files from disappearing from the message content or prompt context when editing a prompt.
