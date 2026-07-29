@@ -52,7 +52,7 @@ export function MessageThread({
               <MessageScrollerItem
                 key={message.id}
                 messageId={message.id}
-                scrollAnchor={message.role === "user"}
+                scrollAnchor={index === branch.length - 1 || message.status === "streaming"}
               >
                 <MessageRow
                   message={message}

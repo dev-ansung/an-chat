@@ -59,3 +59,7 @@
 - Moved the model selector dropdown button in `src/components/chat/composer.tsx` to display directly between the `Vision` badge and the `System prompt` button.
 - Styled the model selector as an explicit, rounded toolbar button with `CpuIcon`, model name, and dropdown arrow.
 - Ensured the button displays whenever a model is selected or available models exist.
+
+## Fix Viewport Scroll Jump on Regenerate
+- Updated `scrollAnchor` prop in `MessageThread` (`src/components/chat/message-thread.tsx`) to target the last message or streaming message (`index === branch.length - 1 || message.status === "streaming"`), rather than only preceding user messages.
+- Removed `[content-visibility:auto]` and `[contain-intrinsic-size:auto_10rem]` layout containment from `MessageScrollerItem` (`src/components/ui/message-scroller.tsx`) to prevent intrinsic size estimation shifts from jerking the scroll viewport upward when an assistant message collapses or streams.
