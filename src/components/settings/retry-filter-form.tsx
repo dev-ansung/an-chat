@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   RefreshCwIcon,
   FilterIcon,
@@ -48,7 +48,7 @@ function phrasesToPattern(phrases: string[]): string {
     .join("|")
 }
 
-export function RetryFilterForm() {
+export function RetryFilterForm({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const store = useRetryFilterStore()
   const [draft, setDraft] = useState<RetryPolicy>(() => policyFromStore(store))
   const [newPhrase, setNewPhrase] = useState("")
@@ -59,6 +59,10 @@ export function RetryFilterForm() {
   const update = (changes: Partial<RetryPolicy>) => setDraft((current) => ({ ...current, ...changes }))
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(policyFromStore(store))
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
 
   const handleSave = () => store.setPolicy(draft)
   const handleReset = () => {

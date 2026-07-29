@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { nanoid } from "nanoid"
 import { useLiveQuery } from "dexie-react-hooks"
 import { toast } from "sonner"
@@ -32,10 +32,12 @@ function EndpointEditor({
   endpoint,
   isNew,
   onDone,
+  onDirtyChange,
 }: {
   endpoint: EndpointConfig
   isNew: boolean
   onDone: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [draft, setDraft] = useState(endpoint)
   const [modelOptions, setModelOptions] = useState<string[]>(
@@ -44,6 +46,12 @@ function EndpointEditor({
   const [fetchingModels, setFetchingModels] = useState(false)
   const [saving, setSaving] = useState(false)
   const refreshSettings = useSettingsStore((state) => state.refresh)
+
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(endpoint)
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
 
   // Local-only edits until "Save" is clicked - the draft never touches
   // Dexie on its own, so there is no interleaved-autosave race between
@@ -238,12 +246,18 @@ function EndpointRow({ endpoint, onClick }: { endpoint: EndpointConfig; onClick:
   )
 }
 
-export function EndpointForm() {
+export function EndpointForm({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const endpoints = useLiveQuery(() => db.endpointConfigs.toArray(), [])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [newEndpoint, setNewEndpoint] = useState<EndpointConfig | null>(null)
 
   const editing = newEndpoint ?? endpoints?.find((e) => e.id === selectedId) ?? null
+
+  useEffect(() => {
+    if (!editing) {
+      onDirtyChange?.(false)
+    }
+  }, [editing, onDirtyChange])
 
   const handleAdd = () => {
     const created = emptyEndpoint()
@@ -257,7 +271,14 @@ export function EndpointForm() {
   }
 
   if (editing) {
-    return <EndpointEditor endpoint={editing} isNew={!!newEndpoint} onDone={handleDone} />
+    return (
+      <EndpointEditor
+        endpoint={editing}
+        isNew={!!newEndpoint}
+        onDone={handleDone}
+        onDirtyChange={onDirtyChange}
+      />
+    )
   }
 
   return (

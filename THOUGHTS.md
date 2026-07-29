@@ -19,3 +19,7 @@
 - Replaced raw regex pattern and flag inputs with a simple, user-friendly phrase list editor and a single "Ignore case" toggle.
 - Users can type plain text refusal phrases (e.g., "I'm sorry", "cannot fulfill", "as an AI") without needing to know or write regular expressions.
 - Phrases are automatically escaped and combined into regex under the hood, preventing syntax errors from special characters.
+
+## Confirm Discard Unsaved Settings Changes
+- Added dirty-state tracking across all Settings forms (`EndpointForm`, `RetryFilterForm`, `GenerationForm`).
+- When a user attempts to leave or close the Settings dialog while unsaved edits exist (e.g., clicking outside the dialog on the backdrop or pressing Escape), a confirmation modal prompts the user to either discard changes or keep editing.

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import {
   useGenerationDefaultsStore,
@@ -16,7 +16,7 @@ function defaultsFromStore(store: GenerationDefaultsState): GenerationDefaults {
   return defaults
 }
 
-export function GenerationForm() {
+export function GenerationForm({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const store = useGenerationDefaultsStore()
   const [draft, setDraft] = useState<GenerationDefaults>(() => defaultsFromStore(store))
 
@@ -24,6 +24,10 @@ export function GenerationForm() {
     setDraft((current) => ({ ...current, ...changes }))
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(defaultsFromStore(store))
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
 
   const handleSave = () => store.setDefaults(draft)
   const handleReset = () => setDraft(defaultsFromStore(store))
