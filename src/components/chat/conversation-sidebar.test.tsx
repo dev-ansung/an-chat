@@ -13,9 +13,9 @@ beforeEach(async () => {
   await db.open()
 })
 
-function renderSidebar() {
+function renderSidebar(initialPath = "/") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialPath]}>
       <SidebarProvider>
         <ConversationSidebar />
       </SidebarProvider>
@@ -86,5 +86,20 @@ describe("ConversationSidebar", () => {
     })
 
     expect(screen.queryByText("To delete")).not.toBeInTheDocument()
+  })
+
+  it("marks the row matching the current route as active, and no other row", async () => {
+    const first = await createConversation("First")
+    await createConversation("Second")
+    renderSidebar(`/c/${first.id}`)
+
+    await screen.findByText("First")
+    await screen.findByText("Second")
+
+    const firstRow = screen.getByRole("button", { name: "First" })
+    const secondRow = screen.getByRole("button", { name: "Second" })
+
+    expect(firstRow).toHaveAttribute("data-active")
+    expect(secondRow).not.toHaveAttribute("data-active")
   })
 })

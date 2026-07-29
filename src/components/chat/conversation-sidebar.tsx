@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { useNavigate, useParams } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import {
   PlusIcon,
   SettingsIcon,
@@ -46,7 +46,12 @@ export function ConversationSidebar() {
     []
   )
   const navigate = useNavigate()
-  const { conversationId } = useParams()
+  // ConversationSidebar renders as a sibling of <Routes>, not nested inside
+  // a matched <Route>, so useParams() here always returns {} - it only
+  // works within the route tree that actually matched. Read the id straight
+  // out of the path instead, which works anywhere under the router.
+  const location = useLocation()
+  const conversationId = location.pathname.match(/^\/c\/(.+)$/)?.[1]
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
