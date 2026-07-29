@@ -8,6 +8,8 @@ import {
 import { MessageRow } from "@/components/chat/message-row"
 import type { BranchMessage } from "@/hooks/use-active-branch"
 
+import type { MessageContentPart } from "@/lib/db/schema"
+
 interface MessageThreadProps {
   branch: BranchMessage[]
   editingId: string | null
@@ -22,6 +24,7 @@ interface MessageThreadProps {
   onPrevBranch: (messageId: string) => void
   onNextBranch: (messageId: string) => void
   onOpenSystemPrompt?: () => void
+  onPreviewAttachment?: (part: MessageContentPart) => void
 }
 
 export function MessageThread({
@@ -38,6 +41,7 @@ export function MessageThread({
   onPrevBranch,
   onNextBranch,
   onOpenSystemPrompt,
+  onPreviewAttachment,
 }: MessageThreadProps) {
   return (
     <MessageScrollerProvider autoScroll>
@@ -66,6 +70,7 @@ export function MessageThread({
                   onPrevBranch={onPrevBranch}
                   onNextBranch={onNextBranch}
                   onOpenSystemPrompt={onOpenSystemPrompt}
+                  onPreviewAttachment={onPreviewAttachment}
                 />
               </MessageScrollerItem>
             ))}

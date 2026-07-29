@@ -40,3 +40,9 @@
 ## Preserve Attachments During Message Edits
 - When editing a message, `editMessage` in `src/lib/db/messages.ts` now preserves non-text attachment parts (images and attached files) from the original message if the edit only supplies updated text parts.
 - This prevents attached images and files from disappearing from the message content or prompt context when editing a prompt.
+
+## Attachment Preview Modal for Messages
+- Added `AttachmentPreviewDialog` component for previewing images and text file attachments in message rows.
+- Made image thumbnails and file chips in `MessageRow` interactive with hover effects and eye overlay icons.
+- Clicking an image displays a full-size modal preview with image dimensions, copy, and download actions.
+- Clicking a file attachment displays a scrollable formatted code/text preview modal with line count, copy, and download actions.

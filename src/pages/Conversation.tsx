@@ -22,6 +22,7 @@ import { forkConversationFromMessage, updateConversation } from "@/lib/db/conver
 import type { MessageContentPart } from "@/lib/db/schema"
 
 import { SystemPromptDialog } from "@/components/chat/system-prompt-dialog"
+import { AttachmentPreviewDialog } from "@/components/chat/attachment-preview-dialog"
 
 export default function Conversation() {
   const { conversationId } = useParams()
@@ -35,6 +36,7 @@ export default function Conversation() {
   const retryPolicy = useRetryFilterStore()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [systemPromptOpen, setSystemPromptOpen] = useState(false)
+  const [previewAttachment, setPreviewAttachment] = useState<MessageContentPart | null>(null)
 
   useEffect(() => {
     if (!loaded) {
@@ -234,6 +236,7 @@ export default function Conversation() {
         onPrevBranch={handlePrevBranch}
         onNextBranch={handleNextBranch}
         onOpenSystemPrompt={() => setSystemPromptOpen(true)}
+        onPreviewAttachment={(part) => setPreviewAttachment(part)}
       />
       <Composer
         onSend={handleSend}
@@ -257,6 +260,10 @@ export default function Conversation() {
         onOpenChange={setSystemPromptOpen}
         initialSystemPrompt={conversation.systemPrompt}
         onSave={(p) => void handleSaveSystemPrompt(p)}
+      />
+      <AttachmentPreviewDialog
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
       />
     </div>
   )

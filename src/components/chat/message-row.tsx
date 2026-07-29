@@ -15,9 +15,10 @@ import {
   PencilIcon,
   Trash2Icon,
   PaperclipIcon,
+  EyeIcon,
 } from "lucide-react"
 
-import type { Message as DbMessage } from "@/lib/db/schema"
+import type { Message as DbMessage, MessageContentPart } from "@/lib/db/schema"
 import {
   Message,
   MessageAvatar,
@@ -191,6 +192,7 @@ export interface MessageRowProps {
   onPrevBranch?: (messageId: string) => void
   onNextBranch?: (messageId: string) => void
   onOpenSystemPrompt?: () => void
+  onPreviewAttachment?: (part: MessageContentPart) => void
 }
 
 export function MessageRow({
@@ -209,6 +211,7 @@ export function MessageRow({
   onPrevBranch,
   onNextBranch,
   onOpenSystemPrompt,
+  onPreviewAttachment,
 }: MessageRowProps) {
   const text = getText(message)
   const hasImage = message.content.some((part) => part.type === "image")
@@ -256,12 +259,22 @@ export function MessageRow({
               .filter((part) => part.type === "image")
               .map((part, index) =>
                 part.type === "image" ? (
-                  <img
+                  <button
                     key={index}
-                    src={`data:${part.mimeType};base64,${part.base64}`}
-                    alt=""
-                    className="size-32 rounded-2xl object-cover"
-                  />
+                    type="button"
+                    onClick={() => onPreviewAttachment?.(part)}
+                    className="group relative block overflow-hidden rounded-2xl border bg-muted transition-all hover:ring-2 hover:ring-primary/40 focus:outline-none cursor-pointer"
+                    aria-label="Preview image"
+                  >
+                    <img
+                      src={`data:${part.mimeType};base64,${part.base64}`}
+                      alt="Attached image"
+                      className="size-32 object-cover transition-transform group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                      <EyeIcon className="size-5 text-white" />
+                    </div>
+                  </button>
                 ) : null
               )}
           </div>
@@ -271,13 +284,17 @@ export function MessageRow({
           <div data-slot="message-attachment" className="mb-2 flex flex-wrap gap-2">
             {fileParts.map((part, index) =>
               part.type === "file" ? (
-                <div
+                <button
                   key={index}
-                  className="flex items-center gap-1.5 rounded-lg border bg-muted px-2.5 py-1.5 text-sm"
+                  type="button"
+                  onClick={() => onPreviewAttachment?.(part)}
+                  className="flex items-center gap-1.5 rounded-lg border bg-muted px-2.5 py-1.5 text-sm transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                  aria-label={`Preview ${part.name}`}
                 >
                   <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="max-w-48 truncate">{part.name}</span>
-                </div>
+                  <EyeIcon className="size-3 text-muted-foreground/60" />
+                </button>
               ) : null
             )}
           </div>
