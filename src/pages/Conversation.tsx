@@ -31,7 +31,6 @@ export default function Conversation() {
   const branch = useActiveBranch(conversation?.activeLeafId)
   const { send, retryLastMessage, regenerate, continueMessage, stop, isStreaming } = useChatStream()
   const activeEndpoint = useSettingsStore((state) => state.activeEndpoint)
-  const endpoints = useSettingsStore((state) => state.endpoints)
   const loaded = useSettingsStore((state) => state.loaded)
   const refresh = useSettingsStore((state) => state.refresh)
   const retryPolicy = useRetryFilterStore()
@@ -60,27 +59,13 @@ export default function Conversation() {
     return () => clearTimeout(timeout)
   }, [conversationId, conversation, navigate])
 
-  // Get models across all endpoints for selector fallback
   const availableModels = activeEndpoint?.availableModels ?? []
   const effectiveModel =
     conversation?.modelOverride ?? activeEndpoint?.defaultModel ?? availableModels[0] ?? null
 
-  const effectiveEndpoint =
-    endpoints.find((e) => e.id === conversation?.endpointConfigId) ??
-    endpoints.find(
-      (e) => e.availableModels?.includes(effectiveModel ?? "") || e.defaultModel === effectiveModel
-    ) ??
-    activeEndpoint
-
-  const handleSelectModel = async (model: string, endpointId?: string) => {
+  const handleSelectModel = async (model: string) => {
     if (!conversationId) return
-    const targetEndpointId =
-      endpointId ??
-      endpoints.find((e) => e.availableModels?.includes(model) || e.defaultModel === model)?.id
-    await updateConversation(conversationId, {
-      modelOverride: model,
-      endpointConfigId: targetEndpointId,
-    })
+    await updateConversation(conversationId, { modelOverride: model })
   }
 
   const handleSaveSystemPrompt = async (prompt: string) => {
@@ -91,8 +76,7 @@ export default function Conversation() {
 
   const handleSend = (text: string, attachments: MessageContentPart[]) => {
     if (!conversationId) return
-    const targetEndpoint = effectiveEndpoint ?? activeEndpoint
-    if (!targetEndpoint) {
+    if (!activeEndpoint) {
       toast.error("Configure an endpoint in Settings before sending")
       return
     }
@@ -104,7 +88,7 @@ export default function Conversation() {
         ...(text ? [{ type: "text" as const, text }] : []),
         ...attachments,
       ],
-      endpoint: targetEndpoint,
+      endpoint: activeEndpoint,
       retryPolicy,
       model: effectiveModel,
     })
@@ -112,14 +96,13 @@ export default function Conversation() {
 
   const handleRegenerate = (assistantMessageId: string) => {
     if (!conversationId) return
-    const targetEndpoint = effectiveEndpoint ?? activeEndpoint
-    if (!targetEndpoint) {
+    if (!activeEndpoint) {
       toast.error("Configure an endpoint in Settings before regenerating")
       return
     }
     void regenerate({
       messageId: assistantMessageId,
-      endpoint: targetEndpoint,
+      endpoint: activeEndpoint,
       retryPolicy,
       model: effectiveModel,
     })
@@ -127,14 +110,13 @@ export default function Conversation() {
 
   const handleContinue = (assistantMessageId: string) => {
     if (!conversationId) return
-    const targetEndpoint = effectiveEndpoint ?? activeEndpoint
-    if (!targetEndpoint) {
+    if (!activeEndpoint) {
       toast.error("Configure an endpoint in Settings before continuing")
       return
     }
     void continueMessage({
       messageId: assistantMessageId,
-      endpoint: targetEndpoint,
+      endpoint: activeEndpoint,
       retryPolicy,
       model: effectiveModel,
     })
@@ -207,8 +189,7 @@ export default function Conversation() {
 
   const handleRetryLastMessage = () => {
     if (!conversationId) return
-    const targetEndpoint = effectiveEndpoint ?? activeEndpoint
-    if (!targetEndpoint) {
+    if (!activeEndpoint) {
       toast.error("Configure an endpoint in Settings before regenerating")
       return
     }
@@ -217,7 +198,7 @@ export default function Conversation() {
     void retryLastMessage({
       conversationId,
       userMessageId: lastUserMsg.id,
-      endpoint: targetEndpoint,
+      endpoint: activeEndpoint,
       retryPolicy,
       model: effectiveModel,
     })
@@ -252,12 +233,11 @@ export default function Conversation() {
         modelName={effectiveModel}
         supportsVision={
           !!effectiveModel &&
-          !!(effectiveEndpoint ?? activeEndpoint)?.visionModels?.includes(effectiveModel)
+          !!activeEndpoint?.visionModels?.includes(effectiveModel)
         }
         lastMessageRole={branch.at(-1)?.message.role}
         onRetryLastMessage={handleRetryLastMessage}
         availableModels={availableModels}
-        endpoints={endpoints}
         selectedModel={effectiveModel}
         onSelectModel={handleSelectModel}
         onOpenSystemPrompt={() => setSystemPromptOpen(true)}
