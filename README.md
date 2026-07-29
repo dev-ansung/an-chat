@@ -25,7 +25,7 @@ An Chat is a client-side application. It has no backend of its own; it calls you
 
 ### Conversation branching
 
-Editing a message (either role) or regenerating a response creates a new branch rather than overwriting the previous one. Prior branches remain navigable.
+Regenerating a response creates a new branch rather than overwriting the previous one, and prior branches remain navigable. Editing a message updates it in place instead — see the branch-switcher for moving between alternate replies.
 
 <img src="./docs/images/branching.png" alt="Branch navigation UI showing a sibling switcher between alternate responses" width="700" />
 
@@ -39,13 +39,17 @@ A message can include multiple image attachments. Each attachment has an indepen
 
 <img src="./docs/images/compression-preview.png" alt="File preview dialog showing per-attachment compression sliders and resulting file size" width="700" />
 
-### Auto-retry
+### Auto-retry on refusals
 
-Responses are retried on timeout or when they match a user-defined regex (for example, to detect refusals), up to a configurable number of attempts with backoff between retries.
+Responses are automatically retried on timeout, or when they match one of your configured "refusal phrases" (plain text, no regex knowledge required — e.g. "I'm sorry" or "cannot fulfill"), up to a configurable number of attempts with backoff between retries.
+
+### Per-conversation model and system prompt
+
+Save multiple endpoints, each with its own model list. Pick a different model for the current chat session from the composer, and set a custom system prompt per conversation.
 
 ### Endpoint configuration
 
-Multiple named endpoints (base URL, optional API key, model) can be saved and assigned per conversation, with one set as the default.
+Multiple named endpoints (base URL, optional API key, model) can be saved, with one set as the default.
 
 ### Delete with undo
 
@@ -70,12 +74,12 @@ Open **Settings → Endpoints** and add:
 
 - **Base URL** — e.g. `http://localhost:1234/v1` for [LM Studio](https://lmstudio.ai), `http://localhost:11434/v1` for [Ollama](https://ollama.com), or `https://openrouter.ai/api/v1` for [OpenRouter](https://openrouter.ai).
 - **API key** — optional, only needed for hosted providers.
-- **Model** — pick from the endpoint's model list, or enter one manually.
+- **Model** — fetch the endpoint's model list, or enter one manually.
 
 > [!TIP]
 > Local servers often don't enable CORS by default. If requests fail from the browser, check your server's settings — LM Studio has a toggle in its server tab, Ollama uses the `OLLAMA_ORIGINS` environment variable.
 
-You can save multiple endpoints and assign a different one to each conversation, or set one as the default. Retry behavior (regex filter, attempts, backoff) and generation defaults (temperature, max tokens, image compression) live in their own settings tabs, with the same per-conversation override pattern.
+You can save multiple endpoints and assign a different one to each conversation, or set one as the default. Retry behavior (refusal phrases, attempts, backoff) and generation defaults (temperature, max tokens, image compression) live in their own settings tabs, with the same per-conversation override pattern.
 
 > [!NOTE]
 > An Chat calls your configured endpoint directly from the browser — there's no proxy server in between. This means the endpoint itself must allow cross-origin requests from wherever An Chat is running; see the CORS tip above if a request fails.
@@ -95,9 +99,9 @@ The build output in `dist/` can also be deployed to any other static host (Netli
 - [React](https://react.dev) + [Vite](https://vite.dev)
 - [shadcn/ui](https://ui.shadcn.com) for components
 - [Dexie](https://dexie.org) over IndexedDB for local persistence — no backend database
-- [Vitest](https://vitest.dev) for tests
+- [Vitest](https://vitest.dev) + [Playwright](https://playwright.dev) for tests
 
-See [PLAN.md](./PLAN.md) for the full architecture.
+See [`docs/architecture.md`](./docs/architecture.md) for how it fits together, [`docs/data-model.md`](./docs/data-model.md) for the storage schema, [`docs/testing.md`](./docs/testing.md) for the test strategy, and [`docs/contributing.md`](./docs/contributing.md) if you're making changes.
 
 ## Scripts
 
@@ -108,3 +112,6 @@ See [PLAN.md](./PLAN.md) for the full architecture.
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Lint the codebase |
 | `npm run format` | Format with Prettier |
+| `npm run typecheck` | Type-check without building |
+| `npm run test` | Run the Vitest suite |
+| `npm run test:e2e` | Run the Playwright end-to-end suite |
