@@ -20,6 +20,7 @@ import {
 } from "@/lib/db/messages"
 import { forkConversationFromMessage, updateConversation } from "@/lib/db/conversations"
 import type { MessageContentPart } from "@/lib/db/schema"
+import type { PendingContentPart } from "@/lib/db/blobs"
 
 import { SystemPromptDialog } from "@/components/chat/system-prompt-dialog"
 import { AttachmentPreviewDialog } from "@/components/chat/attachment-preview-dialog"
@@ -86,7 +87,7 @@ export default function Conversation() {
     toast.success(prompt ? "System prompt updated" : "System prompt cleared")
   }
 
-  const handleSend = (text: string, attachments: MessageContentPart[]) => {
+  const handleSend = (text: string, attachments: PendingContentPart[]) => {
     if (!conversationId) return
     if (!activeEndpoint) {
       toast.error("Configure an endpoint in Settings before sending")

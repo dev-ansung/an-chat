@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 
 import type { Message as DbMessage, MessageContentPart } from "@/lib/db/schema"
+import { useResolvedAttachment } from "@/hooks/use-resolved-attachment"
 import {
   Message,
   MessageAvatar,
@@ -44,6 +45,33 @@ function StatPill({
       <Icon className="size-3.5" />
       {children}
     </span>
+  )
+}
+
+function MessageImageThumbnail({
+  part,
+  onPreview,
+}: {
+  part: Extract<MessageContentPart, { type: "image" }>
+  onPreview: () => void
+}) {
+  const blob = useResolvedAttachment(part.blobId)
+  return (
+    <button
+      type="button"
+      onClick={onPreview}
+      className="group relative block overflow-hidden rounded-2xl border bg-muted transition-all hover:ring-2 hover:ring-primary/40 focus:outline-none cursor-pointer"
+      aria-label="Preview image"
+    >
+      <img
+        src={`data:${part.mimeType};base64,${blob?.data ?? ""}`}
+        alt="Attached image"
+        className="size-32 object-cover transition-transform group-hover:scale-105"
+      />
+      <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+        <EyeIcon className="size-5 text-white" />
+      </div>
+    </button>
   )
 }
 
@@ -258,22 +286,11 @@ export function MessageRow({
               .filter((part) => part.type === "image")
               .map((part, index) =>
                 part.type === "image" ? (
-                  <button
+                  <MessageImageThumbnail
                     key={index}
-                    type="button"
-                    onClick={() => onPreviewAttachment?.(part)}
-                    className="group relative block overflow-hidden rounded-2xl border bg-muted transition-all hover:ring-2 hover:ring-primary/40 focus:outline-none cursor-pointer"
-                    aria-label="Preview image"
-                  >
-                    <img
-                      src={`data:${part.mimeType};base64,${part.base64}`}
-                      alt="Attached image"
-                      className="size-32 object-cover transition-transform group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
-                      <EyeIcon className="size-5 text-white" />
-                    </div>
-                  </button>
+                    part={part}
+                    onPreview={() => onPreviewAttachment?.(part)}
+                  />
                 ) : null
               )}
           </div>

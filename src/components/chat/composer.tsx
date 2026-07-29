@@ -29,7 +29,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
 import { ImageAttachmentPreview } from "@/components/chat/image-attachment-preview"
-import type { MessageContentPart } from "@/lib/db/schema"
+import type { PendingContentPart } from "@/lib/db/blobs"
 import { useComposerAttachments } from "@/hooks/use-composer-attachments"
 
 // Files are inlined as text at send time, so restrict the picker to formats
@@ -38,7 +38,7 @@ const TEXT_FILE_ACCEPT =
   "text/*,.md,.markdown,.json,.csv,.tsv,.yaml,.yml,.xml,.log,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.c,.cpp,.h,.css,.html,.sh"
 
 interface ComposerProps {
-  onSend: (text: string, attachments: MessageContentPart[]) => void
+  onSend: (text: string, attachments: PendingContentPart[]) => void
   isStreaming: boolean
   onStop: () => void
   supportsVision?: boolean
@@ -92,8 +92,8 @@ export function Composer({
       return
     }
 
-    const contentParts: MessageContentPart[] = await Promise.all(
-      attachments.map(async (a): Promise<MessageContentPart> => {
+    const contentParts: PendingContentPart[] = await Promise.all(
+      attachments.map(async (a): Promise<PendingContentPart> => {
         if (a.kind === "file") {
           return { type: "file", name: a.name, mimeType: a.mimeType, text: a.text }
         }

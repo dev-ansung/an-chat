@@ -27,7 +27,7 @@ interface LlmClient {
 - `stream_options: { include_usage: true }` is always requested, so the response's final chunk carries real token counts — these populate the stats pills on each assistant message (`docs/data-model.md`'s `Message.tokensPerSecond`/`tokenCount`).
 - `reasoning_effort: "none"` is sent by default on every request, to keep reasoning-model "thinking" output out of responses unless a caller explicitly opts in via `ChatCompletionRequest.reasoningEffort`. There's no UI for changing this per-request today.
 - Abort is wired through a shared `AbortSignal` from both the composer's Stop button and the retry wrapper, so stopping a generation actually cancels the in-flight request rather than just hiding it in the UI.
-- Every request/response is logged (`src/lib/logger.ts`) with base64 image content redacted before it's stored, so the Settings → Logs tab is useful for debugging without retaining megabytes of image data per entry.
+- Every request/response is logged (`src/lib/logger.ts`) with attachment blob content redacted before it's stored (any write to the `attachmentBlobs` table's `data` field), so the Settings → Logs tab is useful for debugging without retaining megabytes of image data per entry.
 
 Endpoint configuration (`EndpointConfig` rows) lives in Dexie, not `localStorage`, so multiple named endpoints can be saved and switched between. `src/store/settings-store.ts` mirrors the active config in memory, hydrated from Dexie on load.
 
@@ -53,7 +53,7 @@ The composer holds an array of pending attachments (not a single optional one) �
 
 Clicking a pending attachment's thumbnail opens a File Preview dialog scoped to that attachment: two sliders (max dimension 256–4032px, quality 10–100%), debounced recompression on slider change, and the true original/compressed byte sizes — a real compression pass, not an estimate. Sliders initialize from the Generation defaults tab's global settings but only affect the one attachment being previewed unless the global default is also changed.
 
-`MessageContentPart`'s image variant (`docs/data-model.md`) maps to OpenAI's `{ type: "image_url", image_url: { url: "data:..." } }` shape when building requests. A `file` content-part variant also exists for non-image text attachments (e.g. code/log files) — these get inlined as fenced text blocks (`` [Attached: name]\n```\n...\n``` ``) rather than sent as a separate content-part type, since most OpenAI-compatible servers don't have a first-class "attached file" concept.
+`MessageContentPart`'s image variant (`docs/data-model.md`) maps to OpenAI's `{ type: "image_url", image_url: { url: "data:..." } }` shape when building requests. A `file` content-part variant also exists for non-image text attachments (e.g. code/log files) — these get inlined as fenced text blocks (`` [Attached: name]\n```\n...\n``` ``) rather than sent as a separate content-part type, since most OpenAI-compatible servers don't have a first-class "attached file" concept. Since attachments are stored by `blobId` reference rather than inline (`docs/data-model.md`), building either shape requires resolving the blob's bytes first — `src/lib/llm/to-chat-content.ts`'s `toChatContent` (shared by both the normal send path and continuation) is async for this reason, looking up `attachmentBlobs` before constructing the request.
 
 ## UI structure
 

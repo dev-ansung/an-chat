@@ -10,7 +10,7 @@ Dexie gives promise-based transactions, declarative schema versioning, and — v
 
 Each message has a `parentId`; a conversation is a tree, and branches are simply alternate children of the same parent. The `Conversation` row stores only `activeLeafId` — the path from root to that leaf, walked via `parentId`, is the currently displayed thread. Regenerating, branching, deleting, and restoring a message reduce to two primitives: create a new node, and move the active-leaf pointer — nothing is destructively overwritten, so every branch remains navigable history. Editing a message is the one exception: it updates content in place rather than forking (see `editMessage` below).
 
-Images and file attachments are stored inline as base64/text directly on `Message.content` — fine for a local single-user tool. This would need revisiting (e.g. a separate Blob-keyed table) only if payload size became a real problem.
+Images and file attachments are stored in a separate `attachmentBlobs` table, referenced from `Message.content` by `blobId` rather than inlined. Each blob row carries a `refCount`: forking or duplicating a conversation shares the same blob row (incrementing `refCount`) instead of copying its bytes, and `deleteConversation` decrements/garbage-collects blobs it no longer references. This was originally inline base64/text on `Message.content` directly; it was migrated out (Dexie `version(2)`, see `src/lib/db/schema.ts`) once fork/duplicate's byte-for-byte copying of attachments on every branch was identified as unbounded storage growth.
 
 Deletion is soft (`Message.deletedAt`): "undo" is un-soft-deleting. Every query that reads message history filters `deletedAt == null`.
 
@@ -30,8 +30,8 @@ interface Conversation {
 
 type MessageContentPart =
   | { type: "text"; text: string }
-  | { type: "image"; mimeType: string; base64: string; width: number; height: number }
-  | { type: "file"; name: string; mimeType: string; text: string }
+  | { type: "image"; blobId: string; mimeType: string; width: number; height: number }
+  | { type: "file"; blobId: string; name: string; mimeType: string }
 
 type MessageRole = "system" | "user" | "assistant"
 type MessageStatus = "complete" | "streaming" | "error" | "aborted"
@@ -76,6 +76,14 @@ interface RetryFilterConfig {
   timeoutMs: number
   isDefault: boolean
 }
+
+interface AttachmentBlob {
+  id: string
+  kind: "image" | "file"
+  mimeType: string
+  data: string                  // base64 for images, raw text for files
+  refCount: number               // messages across all conversations referencing this blob
+}
 ```
 
 Field notes:
@@ -84,8 +92,9 @@ Field notes:
 - `EndpointConfig.availableModels` holds the full model list from the endpoint's `/models` fetch; `defaultModel` is which one new conversations use unless overridden. A model picked in the composer for the *current* conversation is intentionally **not** persisted here or anywhere in Dexie — it's in-memory UI state that resets to the endpoint's `defaultModel` on reload. This was tried as a persisted `Conversation.modelOverride` field and deliberately reverted; don't reintroduce it without a specific reason to make the choice sticky again.
 - `Conversation.systemPrompt` is optional per-conversation custom system instructions, set via the composer's system-prompt dialog.
 - `RetryFilterConfig.pattern`/`flags` are still a compiled regex under the hood, but the settings UI no longer exposes raw regex to the user — see `docs/architecture.md`.
+- `AttachmentBlob.refCount` is incremented whenever a message referencing that blob is created (a genuinely new attachment) or copied by reference (fork/duplicate); it's decremented only on conversation hard-delete (`deleteConversation`), and the blob row is removed once it hits zero. Soft-deleting a message (or a whole subtree) never touches `refCount` — the attachment is still reachable via undo, same as the message itself.
 
-Dexie's current version (`AppDatabase` in `schema.ts`) uses a `[conversationId+parentId]` compound index on `messages`, which is what makes sibling lookups (needed constantly by the branch-switcher) fast.
+Dexie's current version (`AppDatabase` in `schema.ts`, now `version(2)`) uses a `[conversationId+parentId]` compound index on `messages`, which is what makes sibling lookups (needed constantly by the branch-switcher) fast. `version(2)`'s upgrade function migrates any `version(1)`-era rows with inline base64/text content into `attachmentBlobs`, rewriting `Message.content` to `blobId` references in the same pass.
 
 ## Core tree operations
 
@@ -111,6 +120,6 @@ Design rationale: regenerate creates a new sibling rather than mutating, so bran
 Defined in `src/lib/db/conversations.ts`:
 
 - `createConversation`, `listConversations`, `getConversation`, `updateConversation`, `renameConversation` — basic CRUD.
-- `duplicateConversation` — deep-copies an entire conversation's message tree under a new `conversationId`, remapping every message's `id`/`parentId`. Used by the sidebar's "Duplicate" action.
-- `deleteConversation` — a hard delete of the conversation row and its entire message tree. No undo, unlike message-level delete — deliberately, since keeping soft-deleted whole conversations around indefinitely wasn't worth the complexity.
-- `forkConversationFromMessage` — creates a **new** conversation containing only the ancestor path from root up to a given message (not the whole tree, and not any siblings/descendants past that point). Backs the message action row's "Branch from here."
+- `duplicateConversation` — deep-copies an entire conversation's message tree under a new `conversationId`, remapping every message's `id`/`parentId`. Attachments are **not** byte-copied: duplicated messages reference the same `attachmentBlobs` row as the original, with `refCount` incremented accordingly. Used by the sidebar's "Duplicate" action.
+- `deleteConversation` — a hard delete of the conversation row and its entire message tree. No undo, unlike message-level delete — deliberately, since keeping soft-deleted whole conversations around indefinitely wasn't worth the complexity. Also decrements the `refCount` of every attachment blob referenced by the conversation's messages, deleting any blob that reaches zero.
+- `forkConversationFromMessage` — creates a **new** conversation containing only the ancestor path from root up to a given message (not the whole tree, and not any siblings/descendants past that point). Same blob-reference-sharing as `duplicateConversation`, not a byte copy. Backs the message action row's "Branch from here."

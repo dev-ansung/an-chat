@@ -1,28 +1,11 @@
-import type { ChatCompletionMessage, ChatMessageContentPart } from "@/lib/llm/types"
-import type { Message, MessageContentPart } from "@/lib/db/schema"
+import type { ChatCompletionMessage } from "@/lib/llm/types"
+import type { Message } from "@/lib/db/schema"
+import { toChatContent } from "@/lib/llm/to-chat-content"
 
-function toChatContent(parts: MessageContentPart[]): string | ChatMessageContentPart[] {
-  if (parts.length === 1 && parts[0].type === "text") {
-    return parts[0].text
-  }
-  return parts.map((part): ChatMessageContentPart => {
-    if (part.type === "text") {
-      return { type: "text", text: part.text }
-    }
-    if (part.type === "file") {
-      return { type: "text", text: `[Attached: ${part.name}]\n\`\`\`\n${part.text}\n\`\`\`` }
-    }
-    return {
-      type: "image_url",
-      image_url: { url: `data:${part.mimeType};base64,${part.base64}` },
-    }
-  })
-}
-
-export function buildContinuationMessages(
+export async function buildContinuationMessages(
   path: Message[],
   systemPrompt?: string | null
-): ChatCompletionMessage[] {
+): Promise<ChatCompletionMessage[]> {
   const requestMessages: ChatCompletionMessage[] = []
   if (systemPrompt && systemPrompt.trim()) {
     requestMessages.push({
@@ -31,10 +14,12 @@ export function buildContinuationMessages(
     })
   }
 
-  const base = path.map((message) => ({
-    role: message.role,
-    content: toChatContent(message.content),
-  }))
+  const base = await Promise.all(
+    path.map(async (message) => ({
+      role: message.role,
+      content: await toChatContent(message.content),
+    }))
+  )
 
   const lastMessage = path[path.length - 1]
   if (!lastMessage || lastMessage.role !== "assistant") {
@@ -46,7 +31,7 @@ export function buildContinuationMessages(
     ...base,
     {
       role: "assistant" as const,
-      content: toChatContent(lastMessage.content),
+      content: await toChatContent(lastMessage.content),
     },
   ]
 }

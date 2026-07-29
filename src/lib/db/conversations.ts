@@ -3,6 +3,7 @@ import { nanoid } from "nanoid"
 import { db } from "@/lib/db/schema"
 import type { Conversation, Message } from "@/lib/db/schema"
 import { getPathToLeaf } from "@/lib/db/messages"
+import { decrementBlobRefsAndMaybeDelete, incrementBlobRefs } from "@/lib/db/blobs"
 
 export async function createConversation(title = "New chat"): Promise<Conversation> {
   const now = Date.now()
@@ -67,10 +68,13 @@ export async function duplicateConversation(id: string): Promise<Conversation> {
     activeLeafId: source.activeLeafId ? (idMap.get(source.activeLeafId) ?? null) : null,
   }
 
-  await db.transaction("rw", db.conversations, db.messages, async () => {
+  await db.transaction("rw", db.conversations, db.messages, db.attachmentBlobs, async () => {
     await db.conversations.add(newConversation)
     if (newMessages.length > 0) {
       await db.messages.bulkAdd(newMessages)
+      for (const message of newMessages) {
+        await incrementBlobRefs(db, message.content)
+      }
     }
   })
 
@@ -78,7 +82,11 @@ export async function duplicateConversation(id: string): Promise<Conversation> {
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-  await db.transaction("rw", db.conversations, db.messages, async () => {
+  await db.transaction("rw", db.conversations, db.messages, db.attachmentBlobs, async () => {
+    const messages = await db.messages.where("conversationId").equals(id).toArray()
+    for (const message of messages) {
+      await decrementBlobRefsAndMaybeDelete(db, message.content)
+    }
     await db.messages.where("conversationId").equals(id).delete()
     await db.conversations.delete(id)
   })
@@ -120,10 +128,13 @@ export async function forkConversationFromMessage(messageId: string): Promise<Co
     activeLeafId: idMap.get(messageId) ?? null,
   }
 
-  await db.transaction("rw", db.conversations, db.messages, async () => {
+  await db.transaction("rw", db.conversations, db.messages, db.attachmentBlobs, async () => {
     await db.conversations.add(newConversation)
     if (newMessages.length > 0) {
       await db.messages.bulkAdd(newMessages)
+      for (const message of newMessages) {
+        await incrementBlobRefs(db, message.content)
+      }
     }
   })
 

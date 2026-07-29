@@ -95,14 +95,46 @@ describe("editMessage", () => {
       { type: "image", mimeType: "image/png", base64: "dGVzdA==", width: 10, height: 10 },
       { type: "file", name: "doc.txt", mimeType: "text/plain", text: "file content" },
     ])
+    const originalImagePart = m1.content[1] as { type: "image"; blobId: string }
+    const originalFilePart = m1.content[2] as { type: "file"; blobId: string }
 
     const edited = await editMessage(m1.id, [{ type: "text", text: "new text" }])
 
     expect(edited.content).toEqual([
       { type: "text", text: "new text" },
-      { type: "image", mimeType: "image/png", base64: "dGVzdA==", width: 10, height: 10 },
-      { type: "file", name: "doc.txt", mimeType: "text/plain", text: "file content" },
+      { type: "image", blobId: originalImagePart.blobId, mimeType: "image/png", width: 10, height: 10 },
+      { type: "file", blobId: originalFilePart.blobId, name: "doc.txt", mimeType: "text/plain" },
     ])
+
+    // The attachment parts must reference the *same* blob row, not a copy -
+    // this is what makes the preservation reference-cheap rather than a byte copy.
+    const imageBlob = await db.attachmentBlobs.get(originalImagePart.blobId)
+    expect(imageBlob).toEqual({
+      id: originalImagePart.blobId,
+      kind: "image",
+      mimeType: "image/png",
+      data: "dGVzdA==",
+      refCount: 1,
+    })
+  })
+
+  it("appendMessage materializes a new image attachment into a blob with refCount 1", async () => {
+    const conversation = await createConversation("Test")
+    const m1 = await appendMessage(conversation.id, null, "user", [
+      { type: "image", mimeType: "image/png", base64: "dGVzdA==", width: 10, height: 10 },
+    ])
+
+    const imagePart = m1.content[0] as { type: "image"; blobId: string }
+    expect("base64" in imagePart).toBe(false)
+
+    const blob = await db.attachmentBlobs.get(imagePart.blobId)
+    expect(blob).toEqual({
+      id: imagePart.blobId,
+      kind: "image",
+      mimeType: "image/png",
+      data: "dGVzdA==",
+      refCount: 1,
+    })
   })
 })
 

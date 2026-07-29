@@ -2,6 +2,7 @@ import { toast } from "sonner"
 import { CopyIcon, DownloadIcon, FileTextIcon, ImageIcon } from "lucide-react"
 
 import type { MessageContentPart } from "@/lib/db/schema"
+import { useResolvedAttachment } from "@/hooks/use-resolved-attachment"
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,9 @@ export function AttachmentPreviewDialog({
   attachment,
   onClose,
 }: AttachmentPreviewDialogProps) {
+  const blobId = attachment && attachment.type !== "text" ? attachment.blobId : ""
+  const blob = useResolvedAttachment(blobId)
+
   if (!attachment || attachment.type === "text") {
     return (
       <Dialog open={false} onOpenChange={() => {}}>
@@ -29,10 +33,12 @@ export function AttachmentPreviewDialog({
     )
   }
 
+  const data = blob?.data ?? ""
+
   const handleCopyText = async () => {
     if (attachment.type === "file") {
       try {
-        await navigator.clipboard.writeText(attachment.text)
+        await navigator.clipboard.writeText(data)
         toast.success("File content copied to clipboard")
       } catch {
         toast.error("Failed to copy file content")
@@ -42,8 +48,8 @@ export function AttachmentPreviewDialog({
 
   const handleDownload = () => {
     if (attachment.type === "file") {
-      const blob = new Blob([attachment.text], { type: attachment.mimeType || "text/plain" })
-      const url = URL.createObjectURL(blob)
+      const fileBlob = new Blob([data], { type: attachment.mimeType || "text/plain" })
+      const url = URL.createObjectURL(fileBlob)
       const a = document.createElement("a")
       a.href = url
       a.download = attachment.name || "attachment.txt"
@@ -51,7 +57,7 @@ export function AttachmentPreviewDialog({
       URL.revokeObjectURL(url)
     } else if (attachment.type === "image") {
       const a = document.createElement("a")
-      a.href = `data:${attachment.mimeType};base64,${attachment.base64}`
+      a.href = `data:${attachment.mimeType};base64,${data}`
       const ext = attachment.mimeType.split("/")[1] || "png"
       a.download = `attachment-image.${ext}`
       a.click()
@@ -76,7 +82,7 @@ export function AttachmentPreviewDialog({
           <DialogDescription>
             {isImage
               ? `${attachment.mimeType} ${attachment.width && attachment.height ? `(${attachment.width}×${attachment.height}px)` : ""}`
-              : `${attachment.text.split("\n").length} lines · ${attachment.mimeType || "text/plain"}`}
+              : `${data.split("\n").length} lines · ${attachment.mimeType || "text/plain"}`}
           </DialogDescription>
         </DialogHeader>
 
@@ -84,7 +90,7 @@ export function AttachmentPreviewDialog({
           {isImage && (
             <div className="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-xl bg-muted/30 p-2">
               <img
-                src={`data:${attachment.mimeType};base64,${attachment.base64}`}
+                src={`data:${attachment.mimeType};base64,${data}`}
                 alt="Attachment preview"
                 className="max-h-[60vh] w-auto max-w-full rounded-lg object-contain shadow-sm"
               />
@@ -94,7 +100,7 @@ export function AttachmentPreviewDialog({
           {isFile && (
             <div className="relative rounded-lg border bg-muted/40 font-mono text-xs">
               <pre className="max-h-[60vh] overflow-auto p-4 whitespace-pre-wrap break-words">
-                {attachment.text}
+                {data}
               </pre>
             </div>
           )}

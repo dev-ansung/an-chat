@@ -12,8 +12,10 @@ import { getConversation, updateConversation } from "@/lib/db/conversations"
 import { openAiCompatibleClient } from "@/lib/llm/openai-compatible-client"
 import { streamWithRetry, type RetryPolicy } from "@/lib/llm/retry"
 import { buildContinuationMessages, getMessageText } from "@/lib/llm/continuation"
-import type { ChatCompletionMessage, ChatCompletionRequest, ChatMessageContentPart, LlmClient, StopReason } from "@/lib/llm/types"
-import type { EndpointConfig, Message, MessageContentPart } from "@/lib/db/schema"
+import { toChatContent } from "@/lib/llm/to-chat-content"
+import type { ChatCompletionMessage, ChatCompletionRequest, LlmClient, StopReason } from "@/lib/llm/types"
+import type { EndpointConfig, Message } from "@/lib/db/schema"
+import type { PendingContentPart } from "@/lib/db/blobs"
 
 export interface StreamHandlers {
   onDelta: (text: string) => Promise<void> | void
@@ -88,25 +90,7 @@ export async function processStreamCompletion(
   }
 }
 
-function toChatContent(parts: MessageContentPart[]): string | ChatMessageContentPart[] {
-  if (parts.length === 1 && parts[0].type === "text") {
-    return parts[0].text
-  }
-  return parts.map((part): ChatMessageContentPart => {
-    if (part.type === "text") {
-      return { type: "text", text: part.text }
-    }
-    if (part.type === "file") {
-      return { type: "text", text: `[Attached: ${part.name}]\n\`\`\`\n${part.text}\n\`\`\`` }
-    }
-    return {
-      type: "image_url",
-      image_url: { url: `data:${part.mimeType};base64,${part.base64}` },
-    }
-  })
-}
-
-function buildRequestMessages(path: Message[], systemPrompt?: string | null): ChatCompletionMessage[] {
+async function buildRequestMessages(path: Message[], systemPrompt?: string | null): Promise<ChatCompletionMessage[]> {
   const requestMessages: ChatCompletionMessage[] = []
   if (systemPrompt && systemPrompt.trim()) {
     requestMessages.push({
@@ -117,7 +101,7 @@ function buildRequestMessages(path: Message[], systemPrompt?: string | null): Ch
   for (const message of path) {
     requestMessages.push({
       role: message.role,
-      content: toChatContent(message.content),
+      content: await toChatContent(message.content),
     })
   }
   return requestMessages
@@ -126,7 +110,7 @@ function buildRequestMessages(path: Message[], systemPrompt?: string | null): Ch
 interface SendOptions {
   conversationId: string
   parentId: string | null
-  content: MessageContentPart[]
+  content: PendingContentPart[]
   endpoint: EndpointConfig
   retryPolicy: RetryPolicy
   model?: string | null
@@ -261,7 +245,7 @@ export function useChatStream() {
 
       await streamInto(
         assistantMessage.id,
-        buildRequestMessages(path, conversation?.systemPrompt),
+        await buildRequestMessages(path, conversation?.systemPrompt),
         endpoint,
         retryPolicy,
         "",
@@ -307,7 +291,7 @@ export function useChatStream() {
       await updateMessage(sibling.id, { model: effectiveModel })
       await streamInto(
         sibling.id,
-        buildRequestMessages(path, conversation?.systemPrompt),
+        await buildRequestMessages(path, conversation?.systemPrompt),
         endpoint,
         retryPolicy,
         "",
@@ -325,7 +309,7 @@ export function useChatStream() {
         return
       }
       const conversation = await getConversation(target.conversationId)
-      const requestMessages = buildContinuationMessages(path, conversation?.systemPrompt)
+      const requestMessages = await buildContinuationMessages(path, conversation?.systemPrompt)
       const existingText = getMessageText(target)
       const effectiveModel = model ?? target.model ?? endpoint.defaultModel ?? ""
       await streamInto(target.id, requestMessages, endpoint, retryPolicy, existingText, effectiveModel)

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 
 import { MessageRow } from "@/components/chat/message-row"
+import { db } from "@/lib/db/schema"
 import type { Message as DbMessage } from "@/lib/db/schema"
 
 function makeMessage(overrides: Partial<DbMessage> = {}): DbMessage {
@@ -121,6 +122,36 @@ describe("MessageRow action buttons", () => {
 
     branchBtn.click()
     expect(onBranch).toHaveBeenCalledWith("msg-123")
+  })
+})
+
+describe("MessageRow image attachment rendering", () => {
+  beforeEach(async () => {
+    await db.delete()
+    await db.open()
+  })
+
+  it("resolves a blobId image part to a rendered data URI", async () => {
+    await db.attachmentBlobs.add({
+      id: "blob-1",
+      kind: "image",
+      mimeType: "image/png",
+      data: "dGVzdA==",
+      refCount: 1,
+    })
+    const message = makeMessage({
+      role: "user",
+      content: [{ type: "image", blobId: "blob-1", mimeType: "image/png", width: 10, height: 10 }],
+    })
+
+    render(<MessageRow message={message} />)
+
+    await waitFor(() => {
+      expect(screen.getByAltText("Attached image")).toHaveAttribute(
+        "src",
+        "data:image/png;base64,dGVzdA=="
+      )
+    })
   })
 })
 

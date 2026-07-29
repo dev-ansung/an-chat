@@ -29,7 +29,7 @@ function makeMessage(overrides: Partial<Message>): Message {
 }
 
 describe("buildContinuationMessages", () => {
-  it("appends the existing assistant text as a trailing assistant message", () => {
+  it("appends the existing assistant text as a trailing assistant message", async () => {
     const path: Message[] = [
       makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Tell me a story" }] }),
       makeMessage({
@@ -39,7 +39,7 @@ describe("buildContinuationMessages", () => {
       }),
     ]
 
-    const messages = buildContinuationMessages(path)
+    const messages = await buildContinuationMessages(path)
 
     expect(messages).toHaveLength(3)
     expect(messages[0]).toEqual({ role: "user", content: "Tell me a story" })
@@ -47,7 +47,7 @@ describe("buildContinuationMessages", () => {
     expect(messages[2]).toEqual({ role: "assistant", content: "Once upon a time" })
   })
 
-  it("is available regardless of finishReason (stop)", () => {
+  it("is available regardless of finishReason (stop)", async () => {
     const path: Message[] = [
       makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Hi" }] }),
       makeMessage({
@@ -58,11 +58,11 @@ describe("buildContinuationMessages", () => {
       }),
     ]
 
-    const messages = buildContinuationMessages(path)
+    const messages = await buildContinuationMessages(path)
     expect(messages.at(-1)).toEqual({ role: "assistant", content: "Hello there" })
   })
 
-  it("is available regardless of finishReason (length/truncated)", () => {
+  it("is available regardless of finishReason (length/truncated)", async () => {
     const path: Message[] = [
       makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Hi" }] }),
       makeMessage({
@@ -73,20 +73,20 @@ describe("buildContinuationMessages", () => {
       }),
     ]
 
-    const messages = buildContinuationMessages(path)
+    const messages = await buildContinuationMessages(path)
     expect(messages.at(-1)).toEqual({ role: "assistant", content: "Cut off mid-sent" })
   })
 
-  it("does not append a trailing message when the path ends on a user message", () => {
+  it("does not append a trailing message when the path ends on a user message", async () => {
     const path: Message[] = [
       makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Hi" }] }),
     ]
 
-    const messages = buildContinuationMessages(path)
+    const messages = await buildContinuationMessages(path)
     expect(messages).toHaveLength(1)
   })
 
-  it("prepends the conversation system prompt when provided", () => {
+  it("prepends the conversation system prompt when provided", async () => {
     const path: Message[] = [
       makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Tell me a story" }] }),
       makeMessage({
@@ -96,36 +96,31 @@ describe("buildContinuationMessages", () => {
       }),
     ]
 
-    const messages = buildContinuationMessages(path, "You are a helpful assistant.")
+    const messages = await buildContinuationMessages(path, "You are a helpful assistant.")
 
     expect(messages[0]).toEqual({ role: "system", content: "You are a helpful assistant." })
     expect(messages).toHaveLength(4)
     expect(messages.at(-1)).toEqual({ role: "assistant", content: "Once upon a time" })
   })
 
-  it("omits the system message when systemPrompt is blank or not provided", () => {
+  it("omits the system message when systemPrompt is blank or not provided", async () => {
     const path: Message[] = [
       makeMessage({ id: "u1", role: "user", content: [{ type: "text", text: "Hi" }] }),
     ]
 
-    expect(buildContinuationMessages(path, undefined)[0].role).toBe("user")
-    expect(buildContinuationMessages(path, null)[0].role).toBe("user")
-    expect(buildContinuationMessages(path, "   ")[0].role).toBe("user")
+    expect((await buildContinuationMessages(path, undefined))[0].role).toBe("user")
+    expect((await buildContinuationMessages(path, null))[0].role).toBe("user")
+    expect((await buildContinuationMessages(path, "   "))[0].role).toBe("user")
   })
 
-  it("inlines file attachments as fenced text content alongside a text part", () => {
-    const path: Message[] = [
-      makeMessage({
-        id: "u1",
-        role: "user",
-        content: [
-          { type: "text", text: "Summarize this" },
-          { type: "file", name: "notes.txt", mimeType: "text/plain", text: "line one\nline two" },
-        ],
-      }),
-    ]
+  it("inlines file attachments as fenced text content alongside a text part", async () => {
+    const conversation = await createConversation("Test")
+    const message = await appendMessage(conversation.id, null, "user", [
+      { type: "text", text: "Summarize this" },
+      { type: "file", name: "notes.txt", mimeType: "text/plain", text: "line one\nline two" },
+    ])
 
-    const messages = buildContinuationMessages(path)
+    const messages = await buildContinuationMessages([message])
     expect(messages[0].content).toEqual([
       { type: "text", text: "Summarize this" },
       { type: "text", text: "[Attached: notes.txt]\n```\nline one\nline two\n```" },
@@ -148,7 +143,7 @@ describe("getMessageText", () => {
     const message = makeMessage({
       content: [
         { type: "text", text: "caption" },
-        { type: "image", mimeType: "image/png", base64: "AAAA", width: 1, height: 1 },
+        { type: "image", blobId: "blob-1", mimeType: "image/png", width: 1, height: 1 },
       ],
     })
     expect(getMessageText(message)).toBe("caption")
@@ -158,7 +153,7 @@ describe("getMessageText", () => {
     const message = makeMessage({
       content: [
         { type: "text", text: "caption" },
-        { type: "file", name: "a.txt", mimeType: "text/plain", text: "contents" },
+        { type: "file", blobId: "blob-1", name: "a.txt", mimeType: "text/plain" },
       ],
     })
     expect(getMessageText(message)).toBe("caption")

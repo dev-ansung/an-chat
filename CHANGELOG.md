@@ -34,6 +34,7 @@ All notable changes to this project are documented here, in the style of [Keep a
 - Message-tree traversal (`getPathToLeaf`, descendant collection) now uses indexed Dexie queries instead of loading and filtering full tables in memory.
 - The composer's Delete button now only appears (enabled) on the last message of a thread; the DB-layer logic that reassigned the active leaf to a surviving sibling branch was simplified since that case is no longer reachable through the UI.
 - Model selection was tried as a persisted `Conversation.modelOverride` field, then deliberately reverted in favor of in-memory, session-only state that resets on reload or when switching conversations.
+- Image/file attachments moved off `Message.content` (inline base64/text) into a separate, reference-counted `attachmentBlobs` table (Dexie `version(2)`, with an upgrade path that migrates existing conversations automatically on first load). Forking or duplicating a conversation now shares the same attachment blob instead of physically copying its bytes, and a conversation's blobs are only reclaimed once no conversation references them anymore. Existing large histories may take a moment to migrate on first load after upgrading, since it walks every stored message once.
 
 ### Fixed
 

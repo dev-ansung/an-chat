@@ -1,34 +1,38 @@
 import { nanoid } from "nanoid"
 
 import { db } from "@/lib/db/schema"
-import type { Message, MessageContentPart, MessageRole, MessageStatus, FinishReason } from "@/lib/db/schema"
+import type { Message, MessageRole, MessageStatus, FinishReason } from "@/lib/db/schema"
+import { materializeContent, type PendingContentPart } from "@/lib/db/blobs"
 
 export async function appendMessage(
   conversationId: string,
   parentId: string | null,
   role: MessageRole,
-  content: MessageContentPart[],
+  content: PendingContentPart[],
   options?: {
     status?: MessageStatus
     finishReason?: FinishReason
     model?: string | null
   }
 ): Promise<Message> {
-  const message: Message = {
-    id: nanoid(),
-    conversationId,
-    parentId,
-    role,
-    content,
-    createdAt: Date.now(),
-    status: options?.status ?? "complete",
-    finishReason: options?.finishReason ?? null,
-    model: options?.model ?? null,
-    retryCount: 0,
-    deletedAt: null,
-  }
-  await db.messages.add(message)
-  return message
+  return db.transaction("rw", db.messages, db.attachmentBlobs, async () => {
+    const materializedContent = await materializeContent(db, content)
+    const message: Message = {
+      id: nanoid(),
+      conversationId,
+      parentId,
+      role,
+      content: materializedContent,
+      createdAt: Date.now(),
+      status: options?.status ?? "complete",
+      finishReason: options?.finishReason ?? null,
+      model: options?.model ?? null,
+      retryCount: 0,
+      deletedAt: null,
+    }
+    await db.messages.add(message)
+    return message
+  })
 }
 
 export async function getPathToLeaf(leafId: string | null): Promise<Message[]> {
@@ -86,33 +90,34 @@ export async function findDeepestLeaf(conversationId: string, fromId: string): P
   }
 }
 
-export async function editMessage(messageId: string, content: MessageContentPart[]): Promise<Message> {
+export async function editMessage(messageId: string, content: PendingContentPart[]): Promise<Message> {
   const original = await db.messages.get(messageId)
   if (!original) {
     throw new Error(`Message ${messageId} not found`)
   }
 
-  // Preserve non-text attachment parts (images, files) from original message if not present in content
-  const hasNonTextParts = content.some((p) => p.type !== "text")
-  const originalNonTextParts = original.content.filter((p) => p.type !== "text")
-  const finalContent =
-    !hasNonTextParts && originalNonTextParts.length > 0
-      ? [...content, ...originalNonTextParts]
-      : content
+  return db.transaction("rw", db.messages, db.conversations, db.attachmentBlobs, async () => {
+    const materializedContent = await materializeContent(db, content)
 
+    // Preserve non-text attachment parts (images, files) from original message if not
+    // present in content - a reference copy (same blobId), not a new blob.
+    const hasNonTextParts = materializedContent.some((p) => p.type !== "text")
+    const originalNonTextParts = original.content.filter((p) => p.type !== "text")
+    const finalContent =
+      !hasNonTextParts && originalNonTextParts.length > 0
+        ? [...materializedContent, ...originalNonTextParts]
+        : materializedContent
 
-
-  await db.transaction("rw", db.messages, db.conversations, async () => {
     await db.messages.update(messageId, { content: finalContent })
     await db.conversations.update(original.conversationId, {
       updatedAt: Date.now(),
     })
-  })
 
-  return {
-    ...original,
-    content: finalContent,
-  }
+    return {
+      ...original,
+      content: finalContent,
+    }
+  })
 }
 
 export async function regenerateMessage(messageId: string): Promise<Message> {
