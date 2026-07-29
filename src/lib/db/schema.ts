@@ -11,6 +11,7 @@ export interface Conversation {
   endpointConfigId: string | null
   retryFilterId: string | null
   modelOverride?: string | null
+  systemPrompt?: string | null
 }
 
 export type MessageContentPart =

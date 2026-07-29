@@ -21,6 +21,8 @@ import {
 import { forkConversationFromMessage, updateConversation } from "@/lib/db/conversations"
 import type { MessageContentPart } from "@/lib/db/schema"
 
+import { SystemPromptDialog } from "@/components/chat/system-prompt-dialog"
+
 export default function Conversation() {
   const { conversationId } = useParams()
   const navigate = useNavigate()
@@ -32,6 +34,7 @@ export default function Conversation() {
   const refresh = useSettingsStore((state) => state.refresh)
   const retryPolicy = useRetryFilterStore()
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [systemPromptOpen, setSystemPromptOpen] = useState(false)
 
   useEffect(() => {
     if (!loaded) {
@@ -54,33 +57,63 @@ export default function Conversation() {
     return () => clearTimeout(timeout)
   }, [conversationId, conversation, navigate])
 
-  const effectiveModel = conversation?.modelOverride ?? activeEndpoint?.defaultModel ?? null
-  const availableModels = activeEndpoint?.availableModels ?? (activeEndpoint?.defaultModel ? [activeEndpoint.defaultModel] : [])
+  const availableModels = activeEndpoint?.availableModels ?? []
+  const effectiveModel =
+    conversation?.modelOverride ?? activeEndpoint?.defaultModel ?? availableModels[0] ?? null
 
-  const handleSelectModel = (model: string) => {
+  const handleSelectModel = async (model: string) => {
     if (!conversationId) return
-    void updateConversation(conversationId, { modelOverride: model })
+    await updateConversation(conversationId, { modelOverride: model })
   }
 
-  const handleSend = (text: string, imageParts: MessageContentPart[]) => {
-    if (!conversationId) {
-      return
-    }
-    if (!activeEndpoint) {
-      toast.error("Configure an endpoint in Settings before sending a message")
-      return
-    }
+  const handleSaveSystemPrompt = async (prompt: string) => {
+    if (!conversationId) return
+    await updateConversation(conversationId, { systemPrompt: prompt })
+    toast.success(prompt ? "System prompt updated" : "System prompt cleared")
+  }
 
-    const parentId = branch.length > 0 ? branch[branch.length - 1].message.id : null
-    const content: MessageContentPart[] = [
-      ...(text ? [{ type: "text" as const, text }] : []),
-      ...imageParts,
-    ]
+  const handleSend = (text: string, attachments: MessageContentPart[]) => {
+    if (!conversationId) return
+    if (!activeEndpoint) {
+      toast.error("Configure an endpoint in Settings before sending")
+      return
+    }
 
     void send({
       conversationId,
-      parentId,
-      content,
+      parentId: conversation?.activeLeafId ?? null,
+      content: [
+        ...(text ? [{ type: "text" as const, text }] : []),
+        ...attachments,
+      ],
+      endpoint: activeEndpoint,
+      retryPolicy,
+      model: effectiveModel,
+    })
+  }
+
+  const handleRegenerate = (assistantMessageId: string) => {
+    if (!conversationId) return
+    if (!activeEndpoint) {
+      toast.error("Configure an endpoint in Settings before regenerating")
+      return
+    }
+    void regenerate({
+      messageId: assistantMessageId,
+      endpoint: activeEndpoint,
+      retryPolicy,
+      model: effectiveModel,
+    })
+  }
+
+  const handleContinue = (assistantMessageId: string) => {
+    if (!conversationId) return
+    if (!activeEndpoint) {
+      toast.error("Configure an endpoint in Settings before continuing")
+      return
+    }
+    void continueMessage({
+      messageId: assistantMessageId,
       endpoint: activeEndpoint,
       retryPolicy,
       model: effectiveModel,
@@ -91,8 +124,22 @@ export default function Conversation() {
   const handleDiscardEdit = () => setEditingId(null)
 
   const handleSaveEdit = async (messageId: string, text: string) => {
-    await editMessage(messageId, [{ type: "text", text }])
+    if (!conversationId) return
+    if (!activeEndpoint) {
+      toast.error("Configure an endpoint in Settings before sending")
+      return
+    }
+
     setEditingId(null)
+    const editedUserMessage = await editMessage(messageId, [{ type: "text", text }])
+    void send({
+      conversationId,
+      parentId: editedUserMessage.id,
+      content: [],
+      endpoint: activeEndpoint,
+      retryPolicy,
+      model: effectiveModel,
+    })
   }
 
   const handleDelete = async (messageId: string) => {
@@ -107,77 +154,43 @@ export default function Conversation() {
     })
   }
 
-  const handleRegenerate = (messageId: string) => {
-    if (!activeEndpoint) {
-      toast.error("Configure an endpoint in Settings before regenerating")
-      return
-    }
-    void regenerate({ messageId, endpoint: activeEndpoint, retryPolicy, model: effectiveModel })
-  }
-
-  const handleContinue = (messageId: string) => {
-    if (!activeEndpoint) {
-      toast.error("Configure an endpoint in Settings before continuing")
-      return
-    }
-    void continueMessage({ messageId, endpoint: activeEndpoint, retryPolicy, model: effectiveModel })
-  }
-
   const handleExport = async (messageId: string) => {
     const path = await getPathToLeaf(messageId)
-    if (path.length === 0) return
-
-    const markdown = path
-      .map((msg) => {
-        const roleName = msg.role.charAt(0).toUpperCase() + msg.role.slice(1)
-        const textParts = msg.content
-          .filter((part) => part.type === "text")
-          .map((part) => (part.type === "text" ? part.text : ""))
-          .join("")
-        const imageCount = msg.content.filter((part) => part.type === "image").length
-        const imagePlaceholders = Array(imageCount).fill("![attached image]").join("\n")
-
-        const parts = [textParts, imagePlaceholders].filter(Boolean)
-        return `## ${roleName}\n\n${parts.join("\n\n")}`
+    const formatted = path
+      .map((m) => {
+        const textParts = m.content
+          .filter((p) => p.type === "text")
+          .map((p) => (p as { text: string }).text)
+          .join("\n")
+        return `### ${m.role.toUpperCase()}\n${textParts}`
       })
       .join("\n\n")
 
-    const title = conversation?.title ?? "chat"
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "chat"
-    const blob = new Blob([markdown], { type: "text/markdown" })
+    const blob = new Blob([formatted], { type: "text/markdown" })
     const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `an-chat-${slug}-${Date.now()}.md`
-    link.click()
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `chat-branch-${messageId.slice(0, 8)}.md`
+    a.click()
     URL.revokeObjectURL(url)
   }
 
   const handleBranch = async (messageId: string) => {
-    try {
-      const newConv = await forkConversationFromMessage(messageId)
-      navigate(`/c/${newConv.id}`)
-    } catch {
-      toast.error("Failed to branch conversation")
-    }
+    const newConv = await forkConversationFromMessage(messageId)
+    toast.success("Branch created")
+    navigate(`/c/${newConv.id}`)
   }
 
   const navigateBranch = async (messageId: string, direction: -1 | 1) => {
-    if (!conversationId) {
-      return
-    }
+    if (!conversationId) return
     const siblings = await getSiblings(messageId)
     const currentIndex = siblings.findIndex((s) => s.id === messageId)
-    if (currentIndex < 0) {
-      return
-    }
+    if (currentIndex === -1) return
     const targetIndex = currentIndex + direction
-    if (targetIndex < 0 || targetIndex >= siblings.length) {
-      return
-    }
-    const target = siblings[targetIndex]
-    const leafId = await findDeepestLeaf(conversationId, target.id)
+    const targetMessage = siblings[targetIndex]
+    if (!targetMessage) return
 
+    const leafId = await findDeepestLeaf(conversationId, targetMessage.id)
     await setActiveLeaf(conversationId, leafId)
   }
 
@@ -220,6 +233,7 @@ export default function Conversation() {
         onBranch={(id) => void handleBranch(id)}
         onPrevBranch={handlePrevBranch}
         onNextBranch={handleNextBranch}
+        onOpenSystemPrompt={() => setSystemPromptOpen(true)}
       />
       <Composer
         onSend={handleSend}
@@ -235,6 +249,14 @@ export default function Conversation() {
         availableModels={availableModels}
         selectedModel={effectiveModel}
         onSelectModel={handleSelectModel}
+        onOpenSystemPrompt={() => setSystemPromptOpen(true)}
+        systemPrompt={conversation.systemPrompt}
+      />
+      <SystemPromptDialog
+        open={systemPromptOpen}
+        onOpenChange={setSystemPromptOpen}
+        initialSystemPrompt={conversation.systemPrompt}
+        onSave={(p) => void handleSaveSystemPrompt(p)}
       />
     </div>
   )

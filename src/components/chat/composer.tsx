@@ -11,6 +11,7 @@ import {
   RefreshCwIcon,
   ChevronDownIcon,
   CheckIcon,
+  BotIcon,
 } from "lucide-react"
 
 import imageCompression from "browser-image-compression"
@@ -20,6 +21,8 @@ import { useGenerationDefaultsStore } from "@/store/generation-defaults-store"
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -46,6 +49,8 @@ interface ComposerProps {
   availableModels?: string[]
   selectedModel?: string | null
   onSelectModel?: (model: string) => void
+  onOpenSystemPrompt?: () => void
+  systemPrompt?: string | null
 }
 
 export function Composer({
@@ -59,6 +64,8 @@ export function Composer({
   availableModels,
   selectedModel,
   onSelectModel,
+  onOpenSystemPrompt,
+  systemPrompt,
 }: ComposerProps) {
   const [draft, setDraft] = useState("")
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
@@ -390,6 +397,31 @@ export function Composer({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant={systemPrompt ? "secondary" : "ghost"}
+                    size="sm"
+                    className={cn(
+                      "h-8 gap-1.5 rounded-full text-xs",
+                      systemPrompt
+                        ? "border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 dark:bg-primary/20"
+                        : "text-muted-foreground"
+                    )}
+                    onClick={onOpenSystemPrompt}
+                    aria-label="Set AI system prompt"
+                  >
+                    <BotIcon className="size-3.5" />
+                    <span>{systemPrompt ? "System prompt active" : "System prompt"}</span>
+                  </Button>
+                }
+              />
+              <TooltipContent side="top">
+                {systemPrompt ? `System prompt active: "${systemPrompt.slice(0, 40)}..."` : "Click to define AI system prompt"}
+              </TooltipContent>
+            </Tooltip>
 
             <div className="flex-1" />
 

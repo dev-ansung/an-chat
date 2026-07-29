@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { cn } from "@/lib/utils"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { toast } from "sonner"
@@ -174,7 +175,7 @@ function formatStats(message: DbMessage, text: string): { group: StatItem[]; sto
   return { group, stopReason }
 }
 
-interface MessageRowProps {
+export interface MessageRowProps {
   message: DbMessage
   isEditing?: boolean
   onStartEdit?: (messageId: string) => void
@@ -189,6 +190,7 @@ interface MessageRowProps {
   siblingTotal?: number
   onPrevBranch?: (messageId: string) => void
   onNextBranch?: (messageId: string) => void
+  onOpenSystemPrompt?: () => void
 }
 
 export function MessageRow({
@@ -206,6 +208,7 @@ export function MessageRow({
   siblingTotal = 1,
   onPrevBranch,
   onNextBranch,
+  onOpenSystemPrompt,
 }: MessageRowProps) {
   const text = getText(message)
   const hasImage = message.content.some((part) => part.type === "image")
@@ -226,9 +229,24 @@ export function MessageRow({
     <Message align={message.role === "user" ? "end" : "start"}>
       {message.role === "assistant" && (
         <MessageAvatar>
-          <Avatar>
-            <AvatarFallback>AI</AvatarFallback>
-          </Avatar>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Avatar
+                  className={cn(
+                    "transition-transform hover:scale-105 cursor-pointer",
+                    onOpenSystemPrompt && "hover:ring-2 hover:ring-primary/40"
+                  )}
+                  onClick={onOpenSystemPrompt}
+                >
+                  <AvatarFallback className="bg-primary/10 text-primary font-semibold text-xs">
+                    AI
+                  </AvatarFallback>
+                </Avatar>
+              }
+            />
+            <TooltipContent side="right">Define AI System Prompt</TooltipContent>
+          </Tooltip>
         </MessageAvatar>
       )}
       <MessageContent className={isEditing ? "w-full" : undefined}>

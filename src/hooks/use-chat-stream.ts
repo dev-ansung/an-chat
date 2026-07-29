@@ -33,11 +33,21 @@ function toChatContent(parts: MessageContentPart[]): string | ChatMessageContent
   })
 }
 
-function buildRequestMessages(path: Message[]): ChatCompletionMessage[] {
-  return path.map((message) => ({
-    role: message.role,
-    content: toChatContent(message.content),
-  }))
+function buildRequestMessages(path: Message[], systemPrompt?: string | null): ChatCompletionMessage[] {
+  const requestMessages: ChatCompletionMessage[] = []
+  if (systemPrompt && systemPrompt.trim()) {
+    requestMessages.push({
+      role: "system",
+      content: systemPrompt.trim(),
+    })
+  }
+  for (const message of path) {
+    requestMessages.push({
+      role: message.role,
+      content: toChatContent(message.content),
+    })
+  }
+  return requestMessages
 }
 
 interface SendOptions {
@@ -190,6 +200,7 @@ export function useChatStream() {
       retryPolicy: RetryPolicy,
       modelOverride?: string | null
     ) => {
+      const conversation = await getConversation(conversationId)
       const path = await getPathToLeaf(userMessageId)
       const model = modelOverride ?? endpoint.defaultModel ?? ""
 
@@ -202,7 +213,14 @@ export function useChatStream() {
       )
       await setActiveLeaf(conversationId, assistantMessage.id)
 
-      await streamInto(assistantMessage.id, buildRequestMessages(path), endpoint, retryPolicy, "", model)
+      await streamInto(
+        assistantMessage.id,
+        buildRequestMessages(path, conversation?.systemPrompt),
+        endpoint,
+        retryPolicy,
+        "",
+        model
+      )
     },
     [streamInto]
   )

@@ -27,3 +27,8 @@
 ## Complete Removal of User-Facing Regex UI
 - Completely removed raw regex input fields, technical jargon, and regex labels from the settings UI.
 - The UI now exclusively presents refusal matching in terms of plain-text "Refusal phrases" and a clear "Ignore case" toggle. All regex construction and pattern escaping happen seamlessly under the hood.
+
+## System Prompt Defined via AI Icon
+- Added `systemPrompt?: string | null` to `Conversation` schema in IndexedDB.
+- Made the AI avatar icon in message rows and composer clickable, opening a `SystemPromptDialog` to configure or clear custom system instructions for the conversation.
+- Updated `buildRequestMessages` in `use-chat-stream.ts` to prepend the conversation's system prompt as a `{ role: "system", content: systemPrompt }` message when generating completions.

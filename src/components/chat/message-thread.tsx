@@ -21,6 +21,7 @@ interface MessageThreadProps {
   onBranch?: (messageId: string) => void
   onPrevBranch: (messageId: string) => void
   onNextBranch: (messageId: string) => void
+  onOpenSystemPrompt?: () => void
 }
 
 export function MessageThread({
@@ -36,6 +37,7 @@ export function MessageThread({
   onBranch,
   onPrevBranch,
   onNextBranch,
+  onOpenSystemPrompt,
 }: MessageThreadProps) {
   return (
     <MessageScrollerProvider autoScroll>
@@ -63,6 +65,7 @@ export function MessageThread({
                   siblingTotal={siblingTotal}
                   onPrevBranch={onPrevBranch}
                   onNextBranch={onNextBranch}
+                  onOpenSystemPrompt={onOpenSystemPrompt}
                 />
               </MessageScrollerItem>
             ))}
