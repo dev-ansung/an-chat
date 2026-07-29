@@ -141,15 +141,22 @@ export class OpenAiCompatibleClient implements LlmClient {
   }
 }
 
-export async function fetchModels(baseUrl: string, apiKey?: string | null): Promise<ModelInfo[]> {
-  const response = await fetch(buildUrl(baseUrl, "/models"), {
-    headers: buildHeaders(apiKey),
-  })
+async function fetchModelsAt(url: string, apiKey?: string | null): Promise<ModelInfo[]> {
+  const response = await fetch(url, { headers: buildHeaders(apiKey) })
   if (!response.ok) {
     throw new Error(`Failed to fetch models (${response.status})`)
   }
   const json = await response.json()
-  const data = Array.isArray(json?.data) ? json.data : []
+  // Some servers (e.g. LM Studio hit at a bare host with no /v1) respond 200
+  // with an `{ "error": "..." }` body for an unrecognized path rather than a
+  // 4xx status - treat a missing/non-array `data` field as a failure too, so
+  // the /v1 fallback below actually kicks in instead of silently returning [].
+  if (!Array.isArray(json?.data)) {
+    throw new Error(
+      typeof json?.error === "string" ? json.error : "Response did not contain a models list"
+    )
+  }
+  const data = json.data
   return data
     .map((item: unknown) => {
       if (item && typeof item === "object" && "id" in item) {
@@ -158,6 +165,36 @@ export async function fetchModels(baseUrl: string, apiKey?: string | null): Prom
       return null
     })
     .filter((item: ModelInfo | null): item is ModelInfo => item !== null)
+}
+
+// LM Studio, Ollama, etc. serve their OpenAI-compatible API under /v1, but
+// users often paste a bare host (e.g. "http://localhost:1234") without it -
+// retry there before giving up, and report back the base URL that actually
+// worked so callers can persist the corrected value.
+export async function resolveModels(
+  baseUrl: string,
+  apiKey?: string | null
+): Promise<{ baseUrl: string; models: ModelInfo[] }> {
+  const trimmed = baseUrl.replace(/\/+$/, "")
+  try {
+    const models = await fetchModelsAt(`${trimmed}/models`, apiKey)
+    return { baseUrl: trimmed, models }
+  } catch (err) {
+    if (!/\/v1$/.test(trimmed)) {
+      try {
+        const models = await fetchModelsAt(`${trimmed}/v1/models`, apiKey)
+        return { baseUrl: `${trimmed}/v1`, models }
+      } catch {
+        // fall through to the original error below
+      }
+    }
+    throw err
+  }
+}
+
+export async function fetchModels(baseUrl: string, apiKey?: string | null): Promise<ModelInfo[]> {
+  const { models } = await resolveModels(baseUrl, apiKey)
+  return models
 }
 
 export const openAiCompatibleClient = new OpenAiCompatibleClient()

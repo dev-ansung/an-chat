@@ -11,7 +11,7 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
   timeoutMs: 30000,
 }
 
-interface RetryFilterState extends RetryPolicy {
+export interface RetryFilterState extends RetryPolicy {
   setPolicy: (changes: Partial<RetryPolicy>) => void
 }
 

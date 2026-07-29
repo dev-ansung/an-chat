@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 
-import { OpenAiCompatibleClient, fetchModels } from "@/lib/llm/openai-compatible-client"
+import { OpenAiCompatibleClient, fetchModels, resolveModels } from "@/lib/llm/openai-compatible-client"
 import type { ChatCompletionRequest } from "@/lib/llm/types"
 
 const BASE_URL = "http://fake-server.test/v1"
@@ -219,5 +219,64 @@ describe("fetchModels", () => {
     )
 
     await expect(fetchModels(BASE_URL)).rejects.toThrow()
+  })
+
+  it("falls back to /v1/models when a bare host with no /v1 returns 404", async () => {
+    const bareHost = "http://fake-server.test"
+    server.use(
+      http.get(`${bareHost}/models`, () => {
+        return new HttpResponse(null, { status: 404 })
+      }),
+      http.get(`${bareHost}/v1/models`, () => {
+        return HttpResponse.json({ data: [{ id: "model-a" }] })
+      })
+    )
+
+    const models = await fetchModels(bareHost)
+    expect(models).toEqual([{ id: "model-a" }])
+  })
+
+  it("falls back to /v1/models when a bare host returns 200 with an error body (LM Studio)", async () => {
+    const bareHost = "http://fake-server.test"
+    server.use(
+      http.get(`${bareHost}/models`, () => {
+        return HttpResponse.json({ error: "Unexpected endpoint or method. (GET /models)" })
+      }),
+      http.get(`${bareHost}/v1/models`, () => {
+        return HttpResponse.json({ data: [{ id: "model-a" }] })
+      })
+    )
+
+    const models = await fetchModels(bareHost)
+    expect(models).toEqual([{ id: "model-a" }])
+  })
+})
+
+describe("resolveModels", () => {
+  it("reports back the /v1-corrected base URL when the bare host needed the fallback", async () => {
+    const bareHost = "http://fake-server.test"
+    server.use(
+      http.get(`${bareHost}/models`, () => {
+        return new HttpResponse(null, { status: 404 })
+      }),
+      http.get(`${bareHost}/v1/models`, () => {
+        return HttpResponse.json({ data: [{ id: "model-a" }] })
+      })
+    )
+
+    const result = await resolveModels(bareHost)
+    expect(result.baseUrl).toBe("http://fake-server.test/v1")
+    expect(result.models).toEqual([{ id: "model-a" }])
+  })
+
+  it("keeps the original base URL when it already worked", async () => {
+    server.use(
+      http.get(`${BASE_URL}/models`, () => {
+        return HttpResponse.json({ data: [{ id: "model-a" }] })
+      })
+    )
+
+    const result = await resolveModels(BASE_URL)
+    expect(result.baseUrl).toBe(BASE_URL)
   })
 })

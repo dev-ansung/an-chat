@@ -8,7 +8,7 @@ export interface GenerationDefaults {
   thinkDefault: boolean
 }
 
-interface GenerationDefaultsState extends GenerationDefaults {
+export interface GenerationDefaultsState extends GenerationDefaults {
   setDefaults: (changes: Partial<GenerationDefaults>) => void
 }
 

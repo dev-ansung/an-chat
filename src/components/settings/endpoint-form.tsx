@@ -2,17 +2,19 @@ import { useState } from "react"
 import { nanoid } from "nanoid"
 import { useLiveQuery } from "dexie-react-hooks"
 import { toast } from "sonner"
+import { ChevronLeftIcon, ChevronRightIcon, StarIcon } from "lucide-react"
 
 import { db } from "@/lib/db/schema"
 import type { EndpointConfig } from "@/lib/db/schema"
 import { deleteEndpointConfig, saveEndpointConfig } from "@/lib/db/settings"
-import { fetchModels } from "@/lib/llm/openai-compatible-client"
+import { resolveModels } from "@/lib/llm/openai-compatible-client"
 import { useSettingsStore } from "@/store/settings-store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldDescription, FieldGroup } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Badge } from "@/components/ui/badge"
 import { Trash2Icon } from "lucide-react"
 
 function emptyEndpoint(): EndpointConfig {
@@ -26,20 +28,27 @@ function emptyEndpoint(): EndpointConfig {
   }
 }
 
-function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
+function EndpointEditor({
+  endpoint,
+  isNew,
+  onDone,
+}: {
+  endpoint: EndpointConfig
+  isNew: boolean
+  onDone: () => void
+}) {
   const [draft, setDraft] = useState(endpoint)
   const [modelOptions, setModelOptions] = useState<string[]>(
     endpoint.defaultModel ? [endpoint.defaultModel] : []
   )
   const [fetchingModels, setFetchingModels] = useState(false)
+  const [saving, setSaving] = useState(false)
   const refreshSettings = useSettingsStore((state) => state.refresh)
 
-  const save = async (changes: Partial<EndpointConfig> = {}) => {
-    const next = { ...draft, ...changes }
-    setDraft(next)
-    await saveEndpointConfig(next)
-    await refreshSettings()
-  }
+  // Local-only edits until "Save" is clicked - the draft never touches
+  // Dexie on its own, so there is no interleaved-autosave race between
+  // "Fetch models" correcting the base URL, picking a model, etc.
+  const update = (changes: Partial<EndpointConfig>) => setDraft((current) => ({ ...current, ...changes }))
 
   const handleFetchModels = async () => {
     if (!draft.baseUrl) {
@@ -48,8 +57,11 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
     }
     setFetchingModels(true)
     try {
-      const models = await fetchModels(draft.baseUrl, draft.apiKey)
+      const { baseUrl, models } = await resolveModels(draft.baseUrl, draft.apiKey)
       setModelOptions(models.map((m) => m.id))
+      if (baseUrl !== draft.baseUrl) {
+        update({ baseUrl })
+      }
       if (models.length === 0) {
         toast.info("No models returned by the endpoint")
       }
@@ -60,20 +72,37 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
     }
   }
 
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await saveEndpointConfig(draft)
+      await refreshSettings()
+      toast.success("Endpoint saved")
+      onDone()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const handleDelete = async () => {
     await deleteEndpointConfig(draft.id)
     await refreshSettings()
+    onDone()
   }
 
   return (
     <FieldGroup className="rounded-lg border p-4">
+      <Button type="button" variant="ghost" size="sm" onClick={onDone} className="w-fit -ml-2">
+        <ChevronLeftIcon className="size-4" />
+        Back to endpoints
+      </Button>
+
       <Field>
         <FieldLabel htmlFor={`name-${draft.id}`}>Name</FieldLabel>
         <Input
           id={`name-${draft.id}`}
           value={draft.name}
-          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          onBlur={() => save()}
+          onChange={(e) => update({ name: e.target.value })}
           placeholder="LM Studio"
         />
       </Field>
@@ -83,8 +112,7 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
         <Input
           id={`base-url-${draft.id}`}
           value={draft.baseUrl}
-          onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-          onBlur={() => save()}
+          onChange={(e) => update({ baseUrl: e.target.value })}
           placeholder="http://localhost:1234/v1"
         />
       </Field>
@@ -95,8 +123,7 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
           id={`api-key-${draft.id}`}
           type="password"
           value={draft.apiKey ?? ""}
-          onChange={(e) => setDraft({ ...draft, apiKey: e.target.value || null })}
-          onBlur={() => save()}
+          onChange={(e) => update({ apiKey: e.target.value || null })}
           placeholder="optional"
         />
       </Field>
@@ -106,9 +133,7 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
         <div className="flex gap-2">
           <Select
             value={draft.defaultModel ?? undefined}
-            onValueChange={(value) => {
-              void save({ defaultModel: value as string })
-            }}
+            onValueChange={(value) => update({ defaultModel: value as string })}
           >
             <SelectTrigger id={`model-${draft.id}`} className="flex-1">
               <SelectValue placeholder="Select a model" />
@@ -125,13 +150,10 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
             {fetchingModels ? "Fetching..." : "Fetch models"}
           </Button>
         </div>
-        <FieldDescription>
-          If fetching fails, type the model id directly:
-        </FieldDescription>
+        <FieldDescription>If fetching fails, type the model id directly:</FieldDescription>
         <Input
           value={draft.defaultModel ?? ""}
-          onChange={(e) => setDraft({ ...draft, defaultModel: e.target.value || null })}
-          onBlur={() => save()}
+          onChange={(e) => update({ defaultModel: e.target.value || null })}
           placeholder="model-id"
         />
       </Field>
@@ -142,9 +164,7 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
           id={`default-${draft.id}`}
           type="checkbox"
           checked={draft.isDefault}
-          onChange={(e) => {
-            void save({ isDefault: e.target.checked })
-          }}
+          onChange={(e) => update({ isDefault: e.target.checked })}
         />
       </Field>
 
@@ -162,7 +182,7 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
             const next = e.target.checked
               ? Array.from(new Set([...current, model]))
               : current.filter((m) => m !== model)
-            void save({ visionModels: next })
+            update({ visionModels: next })
           }}
         />
       </Field>
@@ -172,31 +192,81 @@ function EndpointEditor({ endpoint }: { endpoint: EndpointConfig }) {
 
       <Separator />
 
-      <Button type="button" variant="destructive" size="sm" onClick={handleDelete} className="w-fit">
-        <Trash2Icon className="size-4" />
-        Remove endpoint
-      </Button>
+      <div className="flex items-center justify-between">
+        {isNew ? (
+          <div />
+        ) : (
+          <Button type="button" variant="destructive" size="sm" onClick={() => void handleDelete()}>
+            <Trash2Icon className="size-4" />
+            Remove endpoint
+          </Button>
+        )}
+        <Button type="button" size="sm" onClick={() => void handleSave()} disabled={saving}>
+          {saving ? "Saving..." : "Save"}
+        </Button>
+      </div>
     </FieldGroup>
+  )
+}
+
+function EndpointRow({ endpoint, onClick }: { endpoint: EndpointConfig; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center justify-between rounded-lg border p-4 text-left transition-colors hover:bg-muted/50"
+    >
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{endpoint.name || "Untitled endpoint"}</span>
+          {endpoint.isDefault && (
+            <Badge variant="secondary" className="gap-1">
+              <StarIcon className="size-3" />
+              Default
+            </Badge>
+          )}
+        </div>
+        <span className="text-sm text-muted-foreground">{endpoint.baseUrl || "No base URL set"}</span>
+        {endpoint.defaultModel && (
+          <span className="text-xs text-muted-foreground">{endpoint.defaultModel}</span>
+        )}
+      </div>
+      <ChevronRightIcon className="size-4 text-muted-foreground" />
+    </button>
   )
 }
 
 export function EndpointForm() {
   const endpoints = useLiveQuery(() => db.endpointConfigs.toArray(), [])
-  const refreshSettings = useSettingsStore((state) => state.refresh)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [newEndpoint, setNewEndpoint] = useState<EndpointConfig | null>(null)
 
-  const addEndpoint = async () => {
+  const editing = newEndpoint ?? endpoints?.find((e) => e.id === selectedId) ?? null
+
+  const handleAdd = () => {
     const created = emptyEndpoint()
     created.isDefault = (endpoints?.length ?? 0) === 0
-    await saveEndpointConfig(created)
-    await refreshSettings()
+    setNewEndpoint(created)
+  }
+
+  const handleDone = () => {
+    setSelectedId(null)
+    setNewEndpoint(null)
+  }
+
+  if (editing) {
+    return <EndpointEditor endpoint={editing} isNew={!!newEndpoint} onDone={handleDone} />
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {(endpoints ?? []).map((endpoint) => (
-        <EndpointEditor key={endpoint.id} endpoint={endpoint} />
+        <EndpointRow key={endpoint.id} endpoint={endpoint} onClick={() => setSelectedId(endpoint.id)} />
       ))}
-      <Button type="button" variant="outline" onClick={addEndpoint} className="w-fit">
+      {(endpoints ?? []).length === 0 && (
+        <p className="text-sm text-muted-foreground">No endpoints configured yet.</p>
+      )}
+      <Button type="button" variant="outline" onClick={handleAdd} className="w-fit">
         Add endpoint
       </Button>
     </div>
