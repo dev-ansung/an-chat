@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen } from "@testing-library/react"
+
+import { MessageRow } from "@/components/chat/message-row"
+import type { Message as DbMessage } from "@/lib/db/schema"
+
+function makeMessage(overrides: Partial<DbMessage> = {}): DbMessage {
+  return {
+    id: "m1",
+    conversationId: "c1",
+    parentId: null,
+    role: "assistant",
+    content: [{ type: "text", text: "Hello" }],
+    createdAt: Date.now(),
+    status: "complete",
+    finishReason: "stop",
+    model: "test-model",
+    retryCount: 0,
+    deletedAt: null,
+    ...overrides,
+  }
+}
+
+describe("MessageRow live stats", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("shows a live-updating elapsed time while streaming, not just a fixed post-completion stat", () => {
+    const startedAt = Date.now()
+    const message = makeMessage({
+      status: "streaming",
+      createdAt: startedAt,
+      content: [{ type: "text", text: "Some partial tex" }],
+      tokenCount: null,
+      generationTimeMs: null,
+      tokensPerSecond: null,
+      finishReason: null,
+    })
+
+    render(<MessageRow message={message} />)
+
+    expect(screen.getByText("0.0s")).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1500)
+    })
+
+    expect(screen.getByText("1.5s")).toBeInTheDocument()
+    expect(screen.queryByText("0.0s")).not.toBeInTheDocument()
+  })
+
+  it("shows the final persisted stats, not a live estimate, once the message is complete", () => {
+    const message = makeMessage({
+      status: "complete",
+      content: [{ type: "text", text: "Done." }],
+      tokenCount: 42,
+      generationTimeMs: 3210,
+      tokensPerSecond: 13.08,
+      finishReason: "stop",
+    })
+
+    render(<MessageRow message={message} />)
+
+    expect(screen.getByText("3.21s")).toBeInTheDocument()
+    expect(screen.getByText("42 tokens")).toBeInTheDocument()
+    expect(screen.getByText("13.08 tok/sec")).toBeInTheDocument()
+    expect(screen.queryByText(/^~/)).not.toBeInTheDocument()
+  })
+})

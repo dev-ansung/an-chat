@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { toast } from "sonner"
@@ -85,13 +86,48 @@ function getText(message: DbMessage): string {
     .join("")
 }
 
-function formatStats(message: DbMessage) {
-  const tokens = message.tokenCount
-  const timeMs = message.generationTimeMs
-  const speed = message.tokensPerSecond
+// Rough, client-side-only estimate for the live ticker while a message is
+// still streaming - not meant to match the server's real tokenizer, just to
+// give a live sense of speed before the final persisted stats land on `done`.
+const CHARS_PER_TOKEN_ESTIMATE = 4
+
+function useTick(active: boolean, intervalMs = 100) {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    const id = setInterval(() => setTick((n) => n + 1), intervalMs)
+    return () => clearInterval(id)
+  }, [active, intervalMs])
+}
+
+function formatStats(message: DbMessage, text: string) {
+  const isStreaming = message.status === "streaming"
   const stopReason = message.finishReason
 
   const items: { icon: React.ComponentType<{ className?: string }>; label: string }[] = []
+
+  if (isStreaming) {
+    const elapsedMs = Date.now() - message.createdAt
+    const elapsedS = elapsedMs / 1000
+    const estimatedTokens = Math.round(text.length / CHARS_PER_TOKEN_ESTIMATE)
+    const speed = elapsedS > 0.1 ? estimatedTokens / elapsedS : null
+
+    if (speed != null && estimatedTokens > 0) {
+      items.push({ icon: GaugeIcon, label: `~${speed.toFixed(1)} tok/sec` })
+    }
+    if (estimatedTokens > 0) {
+      items.push({ icon: HashIcon, label: `~${estimatedTokens} tokens` })
+    }
+    items.push({ icon: ClockIcon, label: `${elapsedS.toFixed(1)}s` })
+    return items
+  }
+
+  const tokens = message.tokenCount
+  const timeMs = message.generationTimeMs
+  const speed = message.tokensPerSecond
+
   if (speed != null) {
     items.push({ icon: GaugeIcon, label: `${speed.toFixed(2)} tok/sec` })
   }
@@ -138,7 +174,8 @@ export function MessageRow({
 }: MessageRowProps) {
   const text = getText(message)
   const hasImage = message.content.some((part) => part.type === "image")
-  const stats = formatStats(message)
+  useTick(message.status === "streaming")
+  const stats = formatStats(message, text)
 
   const handleCopy = async () => {
     try {
