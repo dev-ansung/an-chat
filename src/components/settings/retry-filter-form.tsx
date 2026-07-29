@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useState } from "react"
 import {
   RefreshCwIcon,
-  FilterIcon,
   AlertTriangleIcon,
   CheckCircle2Icon,
   ClockIcon,
-  SparklesIcon,
   HelpCircleIcon,
-  PlusIcon,
-  XIcon,
 } from "lucide-react"
 
 import { useRetryFilterStore, type RetryFilterState } from "@/store/retry-filter-store"
@@ -19,6 +15,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import { RefusalPhraseListEditor } from "@/components/settings/refusal-phrase-list-editor"
 
 function policyFromStore(store: RetryFilterState): RetryPolicy {
   const { setPolicy: _setPolicy, ...policy } = store
@@ -51,7 +48,6 @@ function phrasesToPattern(phrases: string[]): string {
 export function RetryFilterForm({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const store = useRetryFilterStore()
   const [draft, setDraft] = useState<RetryPolicy>(() => policyFromStore(store))
-  const [newPhrase, setNewPhrase] = useState("")
   const [sampleText, setSampleText] = useState("I'm sorry, but I can't help with that request.")
 
   const phrases = useMemo(() => parsePhrases(draft.pattern), [draft.pattern])
@@ -67,19 +63,15 @@ export function RetryFilterForm({ onDirtyChange }: { onDirtyChange?: (dirty: boo
   const handleSave = () => store.setPolicy(draft)
   const handleReset = () => {
     setDraft(policyFromStore(store))
-    setNewPhrase("")
   }
 
-  const handleAddPhrase = (phraseToAdd?: string) => {
-    const text = (phraseToAdd ?? newPhrase).trim()
-    if (!text) return
+  const handleAddPhrase = (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return
     const existing = parsePhrases(draft.pattern)
-    if (!existing.includes(text)) {
-      const updatedPattern = phrasesToPattern([...existing, text])
+    if (!existing.includes(trimmed)) {
+      const updatedPattern = phrasesToPattern([...existing, trimmed])
       update({ pattern: updatedPattern })
-    }
-    if (!phraseToAdd) {
-      setNewPhrase("")
     }
   }
 
@@ -132,78 +124,12 @@ export function RetryFilterForm({ onDirtyChange }: { onDirtyChange?: (dirty: boo
 
       {/* Section 1: Refusal Phrases */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2 border-b pb-1.5">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <FilterIcon className="size-4 text-muted-foreground" />
-            Refusal Phrases
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 text-xs"
-            onClick={handleAddPresets}
-          >
-            <SparklesIcon className="size-3 text-amber-500" />
-            Add common refusal phrases
-          </Button>
-        </div>
-
-        {/* Phrase List */}
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <Input
-              value={newPhrase}
-              onChange={(e) => setNewPhrase(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault()
-                  handleAddPhrase()
-                }
-              }}
-              placeholder="Add text to match (e.g. I'm sorry)"
-              className="text-xs"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => handleAddPhrase()}
-              disabled={!newPhrase.trim()}
-              className="gap-1 text-xs"
-            >
-              <PlusIcon className="size-3.5" />
-              Add
-            </Button>
-          </div>
-
-          {phrases.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/20 p-2.5">
-              {phrases.map((phrase) => (
-                <Badge
-                  key={phrase}
-                  variant="secondary"
-                  className="gap-1.5 py-1 text-xs font-normal"
-                >
-                  <span>{phrase}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemovePhrase(phrase)}
-                    className="rounded-full p-0.5 hover:bg-muted-foreground/20 text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <XIcon className="size-3" />
-                    <span className="sr-only">Remove {phrase}</span>
-                  </button>
-                </Badge>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground italic">
-              No refusal phrases added yet. Add phrases above or use the common preset.
-            </p>
-          )}
-        </div>
-
+        <RefusalPhraseListEditor
+          phrases={phrases}
+          onAddPhrase={handleAddPhrase}
+          onRemovePhrase={handleRemovePhrase}
+          onAddPresets={handleAddPresets}
+        />
         {/* Case Sensitivity Toggle */}
         <Field className="pt-1">
           <FieldLabel id="case-sensitivity-label">Case Sensitivity</FieldLabel>

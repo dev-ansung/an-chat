@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react"
-import { nanoid } from "nanoid"
+import { useRef, useState } from "react"
 import {
   PlusIcon,
   ArrowUpIcon,
@@ -17,8 +16,7 @@ import {
 
 import imageCompression from "browser-image-compression"
 
-import { compressImage, fileToBase64 } from "@/lib/image/compress"
-import { useGenerationDefaultsStore } from "@/store/generation-defaults-store"
+import { fileToBase64 } from "@/lib/image/compress"
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -31,8 +29,8 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
 import { ImageAttachmentPreview } from "@/components/chat/image-attachment-preview"
-import type { PendingAttachment, PendingImageAttachment } from "@/components/chat/attachment-types"
 import type { MessageContentPart } from "@/lib/db/schema"
+import { useComposerAttachments } from "@/hooks/use-composer-attachments"
 
 // Files are inlined as text at send time, so restrict the picker to formats
 // that read sensibly as UTF-8 text - binary formats like PDF are out of scope.
@@ -69,125 +67,20 @@ export function Composer({
   systemPrompt,
 }: ComposerProps) {
   const [draft, setDraft] = useState("")
-  const [attachments, setAttachments] = useState<PendingAttachment[]>([])
-  const [previewAttachmentId, setPreviewAttachmentId] = useState<string | null>(null)
+  const {
+    attachments,
+    imageAttachments,
+    previewAttachmentId,
+    setPreviewAttachmentId,
+    addImages,
+    addTextFiles,
+    addFiles,
+    updateImageAttachment,
+    removeAttachment,
+    clearAttachments,
+  } = useComposerAttachments()
   const imageInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const generationDefaults = useGenerationDefaultsStore()
-
-  const addImages = (files: FileList | File[]) => {
-    const imageFiles = Array.from(files).filter((f) => f.type.startsWith("image/"))
-    const newAttachments: PendingAttachment[] = imageFiles.map((file) => ({
-      kind: "image",
-      id: nanoid(),
-      name: file.name,
-      originalFile: file,
-      originalPreviewUrl: URL.createObjectURL(file),
-      compressedFile: null,
-      compressedPreviewUrl: null,
-      compressing: false,
-      maxDimension: generationDefaults.imageMaxDimension,
-      quality: generationDefaults.imageQuality,
-    }))
-    if (newAttachments.length > 0) {
-      setAttachments((prev) => [...prev, ...newAttachments])
-    }
-  }
-
-  const addTextFiles = async (files: FileList | File[]) => {
-    const newAttachments = await Promise.all(
-      Array.from(files).map(async (file) => ({
-        kind: "file" as const,
-        id: nanoid(),
-        name: file.name,
-        mimeType: file.type || "text/plain",
-        text: await file.text(),
-      }))
-    )
-    if (newAttachments.length > 0) {
-      setAttachments((prev) => [...prev, ...newAttachments])
-    }
-  }
-
-  const addFiles = (files: FileList | File[]) => {
-    const all = Array.from(files)
-    const imageFiles = all.filter((f) => f.type.startsWith("image/"))
-    const textFiles = all.filter((f) => !f.type.startsWith("image/"))
-    if (imageFiles.length > 0) {
-      addImages(imageFiles)
-    }
-    if (textFiles.length > 0) {
-      void addTextFiles(textFiles)
-    }
-  }
-
-  const updateImageAttachment = (id: string, patch: Partial<PendingImageAttachment>) => {
-    setAttachments((prev) =>
-      prev.map((a) => (a.id === id && a.kind === "image" ? { ...a, ...patch } : a))
-    )
-  }
-
-  const attachmentsRef = useRef(attachments)
-  useEffect(() => {
-    attachmentsRef.current = attachments
-  }, [attachments])
-
-  useEffect(() => {
-    return () => {
-      attachmentsRef.current.forEach((a) => {
-        if (a.kind === "image") {
-          if (a.originalPreviewUrl) URL.revokeObjectURL(a.originalPreviewUrl)
-          if (a.compressedPreviewUrl) URL.revokeObjectURL(a.compressedPreviewUrl)
-        }
-      })
-    }
-  }, [])
-
-  const removeAttachment = (id: string) => {
-    setAttachments((prev) => {
-      const target = prev.find((a) => a.id === id)
-      if (target && target.kind === "image") {
-        if (target.originalPreviewUrl) URL.revokeObjectURL(target.originalPreviewUrl)
-        if (target.compressedPreviewUrl) URL.revokeObjectURL(target.compressedPreviewUrl)
-      }
-      return prev.filter((a) => a.id !== id)
-    })
-    if (previewAttachmentId === id) {
-      setPreviewAttachmentId(null)
-    }
-  }
-
-  const imageAttachments = attachments.filter((a): a is PendingImageAttachment => a.kind === "image")
-
-  useEffect(() => {
-    const timeouts = imageAttachments.map((a) => {
-      return setTimeout(async () => {
-        updateImageAttachment(a.id, { compressing: true })
-        try {
-          const result = await compressImage(a.originalFile, {
-            maxWidthOrHeight: a.maxDimension,
-            quality: a.quality / 100,
-          })
-          setAttachments((prev) =>
-            prev.map((cur) => {
-              if (cur.id !== a.id || cur.kind !== "image") return cur
-              if (cur.compressedPreviewUrl) URL.revokeObjectURL(cur.compressedPreviewUrl)
-              return {
-                ...cur,
-                compressedFile: result.file,
-                compressedPreviewUrl: URL.createObjectURL(result.file),
-                compressing: false,
-              }
-            })
-          )
-        } catch {
-          updateImageAttachment(a.id, { compressing: false })
-        }
-      }, 200)
-    })
-    return () => timeouts.forEach(clearTimeout)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageAttachments.map((a) => `${a.id}:${a.maxDimension}:${a.quality}`).join(",")])
 
   const handleSend = async () => {
     const text = draft.trim()
@@ -224,14 +117,8 @@ export function Composer({
     )
 
     onSend(text, contentParts)
-    attachments.forEach((a) => {
-      if (a.kind === "image") {
-        if (a.originalPreviewUrl) URL.revokeObjectURL(a.originalPreviewUrl)
-        if (a.compressedPreviewUrl) URL.revokeObjectURL(a.compressedPreviewUrl)
-      }
-    })
     setDraft("")
-    setAttachments([])
+    clearAttachments()
   }
 
   const previewAttachment =
