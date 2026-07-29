@@ -7,7 +7,6 @@ import {
   ClockIcon,
   SparklesIcon,
   HelpCircleIcon,
-  CheckIcon,
 } from "lucide-react"
 
 import { useRetryFilterStore, type RetryFilterState } from "@/store/retry-filter-store"
@@ -119,13 +118,12 @@ export function RetryFilterForm() {
               type="button"
               onClick={() => toggleFlag("i")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 hasFlag("i")
                   ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
                   : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               )}
             >
-              <CheckIcon className={cn("size-3.5", hasFlag("i") ? "opacity-100" : "opacity-0")} />
               Case-insensitive (<code className="font-mono font-semibold">i</code>)
             </button>
 
@@ -133,13 +131,12 @@ export function RetryFilterForm() {
               type="button"
               onClick={() => toggleFlag("m")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 hasFlag("m")
                   ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
                   : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               )}
             >
-              <CheckIcon className={cn("size-3.5", hasFlag("m") ? "opacity-100" : "opacity-0")} />
               Multiline (<code className="font-mono font-semibold">m</code>)
             </button>
 
@@ -147,13 +144,12 @@ export function RetryFilterForm() {
               type="button"
               onClick={() => toggleFlag("s")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                "inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 hasFlag("s")
                   ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
                   : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               )}
             >
-              <CheckIcon className={cn("size-3.5", hasFlag("s") ? "opacity-100" : "opacity-0")} />
               Dot matches newline (<code className="font-mono font-semibold">s</code>)
             </button>
           </div>
