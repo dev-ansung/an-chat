@@ -30,13 +30,27 @@ export async function* streamWithRetry(
   client: LlmClient,
   request: ChatCompletionRequest,
   policy: RetryPolicy,
-  onAttemptDiscarded?: (attempt: number, reason: DiscardReason) => void
+  onAttemptDiscarded?: (attempt: number, reason: DiscardReason) => void,
+  externalSignal?: AbortSignal
 ): AsyncGenerator<StreamDelta, void, unknown> {
   const regex = buildRegex(policy)
   const maxAttempts = Math.max(1, policy.maxAttempts)
 
+  if (externalSignal?.aborted) {
+    yield { type: "done", finishReason: "aborted" }
+    return
+  }
+
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    // Each attempt gets its own controller so a per-attempt timeout can abort
+    // just that attempt without tearing down retry state - but it also needs
+    // to abort the moment the caller's own signal (e.g. the user's Stop
+    // button) fires, otherwise external cancellation never reaches the
+    // in-flight fetch/stream underneath.
     const controller = new AbortController()
+    const onExternalAbort = () => controller.abort()
+    externalSignal?.addEventListener("abort", onExternalAbort)
+
     let timedOut = false
     let sawAnyChunk = false
 
@@ -76,6 +90,15 @@ export async function* streamWithRetry(
       if (timeoutHandle) {
         clearTimeout(timeoutHandle)
       }
+      externalSignal?.removeEventListener("abort", onExternalAbort)
+    }
+
+    // An external abort (user clicked Stop) ends generation outright - it
+    // must never be treated as a retryable failure, unlike a timeout or a
+    // regex-filter match.
+    if (externalSignal?.aborted) {
+      yield { type: "done", finishReason: "aborted" }
+      return
     }
 
     if (timedOut) {

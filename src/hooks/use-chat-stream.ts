@@ -99,7 +99,8 @@ export function useChatStream() {
               toast.info("Request timed out, retrying...")
             }
             text = initialText
-          }
+          },
+          controller.signal
         )) {
           if (controller.signal.aborted) {
             break

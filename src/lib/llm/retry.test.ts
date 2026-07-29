@@ -173,6 +173,69 @@ describe("streamWithRetry", () => {
     vi.useRealTimers()
   }, 10000)
 
+  it("propagates an external abort signal to the underlying client, and does not retry", async () => {
+    const externalController = new AbortController()
+    let receivedSignal: AbortSignal | undefined
+
+    const client: LlmClient = {
+      streamChatCompletion: (_req, opts) => {
+        receivedSignal = opts.signal
+        return hangingResponse(opts.signal)
+      },
+    }
+
+    const policy: RetryPolicy = { ...basePolicy, maxAttempts: 3, backoffBaseMs: 1 }
+    const discarded: string[] = []
+
+    const iterator = streamWithRetry(
+      client,
+      request,
+      policy,
+      (_a, reason) => discarded.push(reason),
+      externalController.signal
+    )
+    const resultPromise = (async () => {
+      const deltas: StreamDelta[] = []
+      for await (const delta of iterator) {
+        deltas.push(delta)
+      }
+      return deltas
+    })()
+
+    // give the client a tick to be called and capture its signal
+    await Promise.resolve()
+    externalController.abort()
+
+    const deltas = await resultPromise
+
+    // this is the actual bug: the client's own signal must become aborted -
+    // proving Stop reaches the in-flight request, not just the UI loop
+    expect(receivedSignal?.aborted).toBe(true)
+    expect(deltas.at(-1)).toEqual({ type: "done", finishReason: "aborted" })
+    // an explicit stop must never be treated as a retryable failure
+    expect(discarded).toEqual([])
+  })
+
+  it("does not start a request at all if the external signal is already aborted", async () => {
+    const externalController = new AbortController()
+    externalController.abort()
+
+    const client = makeClient([() => textResponse("should never be requested")])
+    const deltas: StreamDelta[] = []
+
+    for await (const delta of streamWithRetry(
+      client,
+      request,
+      basePolicy,
+      undefined,
+      externalController.signal
+    )) {
+      deltas.push(delta)
+    }
+
+    expect(deltas).toEqual([{ type: "done", finishReason: "aborted" }])
+  })
+
   it("respects backoff timing between attempts", async () => {
     vi.useFakeTimers()
     const client = makeClient([
