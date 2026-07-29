@@ -179,4 +179,30 @@ describe("Composer", () => {
 
     expect(onSend).toHaveBeenCalledWith("Multi-line prompt", [])
   })
+
+  it("revokes Object URLs when attachments are removed", async () => {
+    const user = userEvent.setup()
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const onSend = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Composer onSend={onSend} isStreaming={false} onStop={() => {}} />
+      </MemoryRouter>
+    )
+
+    const file = new File(["fake-bytes"], "photo.png", { type: "image/png" })
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(fileInput, file)
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /remove photo.png/i })).toBeInTheDocument()
+    })
+
+    const removeBtn = screen.getByRole("button", { name: /remove photo.png/i })
+    await user.click(removeBtn)
+
+    expect(revokeSpy).toHaveBeenCalled()
+    revokeSpy.mockRestore()
+  })
 })

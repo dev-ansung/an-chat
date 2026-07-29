@@ -67,3 +67,29 @@
 ## Default Disabled Thinking Signal (reasoning_effort: "none")
 - Updated `OpenAiCompatibleClient` in `src/lib/llm/openai-compatible-client.ts` to include `"reasoning_effort": "none"` in chat completion request payloads by default.
 - Disables automatic thinking/reasoning blocks on reasoning models (e.g. Qwen 3.5, DeepSeek R1, o1/o3-mini in LM Studio/Ollama/vLLM) while allowing `reasoningEffort` to be configured or enabled in the future.
+
+## Codebase Refactoring Opportunities: Benefits, Risks & Trade-offs
+- Component Decomposition: Split monolithic components (`composer.tsx`, `message-row.tsx`, `retry-filter-form.tsx`) into focused custom hooks (`useComposerAttachments`) and sub-components (`MessageAttachmentGrid`, `MessageContentMarkdown`, `RefusalPhraseListEditor`).
+  - Concrete Benefit: Reduces re-render scope on prompt keystrokes from 477 lines down to the input textarea; enables isolated unit testing for image compression and refusal filters without deep DOM mocks.
+  - Risk: Prop drilling or missing prop passing during refactoring can break transient UI states (e.g. active image compression status or inline edit forms).
+  - Trade-off: Increases file count from 3 large files to ~8 modular files, slightly increasing component indirection.
+- Decouple Streaming from IndexedDB: Separate raw LLM completion stream event handling from direct database mutations in `use-chat-stream.ts`.
+  - Concrete Benefit: Reduces test execution time for streaming & retry backoff tests from seconds (using FakeIndexedDB) to milliseconds via pure in-memory stream mocks.
+  - Risk: Race conditions or dropped delta tokens if stream callbacks (`onDelta`, `onDone`) are not properly synchronized with async IndexedDB writes.
+  - Trade-off: Adds an event dispatcher callback layer, slightly increasing total lines of orchestration code.
+- Memory Safety (Blob URL Revocation): Add `URL.revokeObjectURL` calls when draft image attachments are sent, cleared, or when components unmount.
+  - Concrete Benefit: Prevents progressive RAM accumulation (which can reach hundreds of MBs during long sessions with multiple high-res image uploads).
+  - Risk: Revoking an Object URL before an `<img>` tag finishes rendering or decoding will cause a broken image fallback in the UI.
+  - Trade-off: Requires strict lifecycle tracking (revoking only on explicit removal, successful message send, or unmount).
+- IndexedDB Query Performance: Replace in-memory array filtering (`.toArray()`) in `getPathToLeaf` and `collectDescendantIds` with indexed Dexie queries (`[conversationId+parentId]`).
+  - Concrete Benefit: Cuts initial conversation load time on large databases by changing thread fetch complexity from $O(N)$ (all messages in DB) to $O(k)$ (only $k$ active branch messages).
+  - Risk: Schema version upgrades in Dexie can cause data corruption or data loss if migration versioning is misconfigured.
+  - Trade-off: Requires adding versioned Dexie schema migration scripts and dedicated IndexedDB migration test coverage.
+- Settings Store Consolidation: Unify fragmented Zustand settings stores (`settings-store`, `retry-filter-store`, `generation-defaults-store`) into a single store.
+  - Concrete Benefit: Provides a unified JSON format for settings backup/export and removes duplicate subscriber hooks across forms and pages.
+  - Risk: Broad state updates in a monolithic store can trigger cascading re-renders across unrelated UI components if component selectors are omitted.
+  - Trade-off: Requires writing granular selector hooks (e.g., `useSettingsStore(s => s.activeEndpoint)`) rather than subscribing to the entire store object.
+
+
+
+

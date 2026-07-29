@@ -127,8 +127,31 @@ export function Composer({
     )
   }
 
+  const attachmentsRef = useRef(attachments)
+  useEffect(() => {
+    attachmentsRef.current = attachments
+  }, [attachments])
+
+  useEffect(() => {
+    return () => {
+      attachmentsRef.current.forEach((a) => {
+        if (a.kind === "image") {
+          if (a.originalPreviewUrl) URL.revokeObjectURL(a.originalPreviewUrl)
+          if (a.compressedPreviewUrl) URL.revokeObjectURL(a.compressedPreviewUrl)
+        }
+      })
+    }
+  }, [])
+
   const removeAttachment = (id: string) => {
-    setAttachments((prev) => prev.filter((a) => a.id !== id))
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === id)
+      if (target && target.kind === "image") {
+        if (target.originalPreviewUrl) URL.revokeObjectURL(target.originalPreviewUrl)
+        if (target.compressedPreviewUrl) URL.revokeObjectURL(target.compressedPreviewUrl)
+      }
+      return prev.filter((a) => a.id !== id)
+    })
     if (previewAttachmentId === id) {
       setPreviewAttachmentId(null)
     }
@@ -201,11 +224,13 @@ export function Composer({
     )
 
     onSend(text, contentParts)
-    setDraft("")
-    imageAttachments.forEach((a) => {
-      URL.revokeObjectURL(a.originalPreviewUrl)
-      if (a.compressedPreviewUrl) URL.revokeObjectURL(a.compressedPreviewUrl)
+    attachments.forEach((a) => {
+      if (a.kind === "image") {
+        if (a.originalPreviewUrl) URL.revokeObjectURL(a.originalPreviewUrl)
+        if (a.compressedPreviewUrl) URL.revokeObjectURL(a.compressedPreviewUrl)
+      }
     })
+    setDraft("")
     setAttachments([])
   }
 
