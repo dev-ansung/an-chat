@@ -54,3 +54,8 @@
 ## In-Place Message Content Updates
 - Updated `editMessage` in `src/lib/db/messages.ts` to perform an in-place content update (`db.messages.update`) on the target message record.
 - This maintains parent-child links for all subsequent messages in the conversation thread so editing a message never truncates or removes following messages.
+
+## Model Selector Button Placement
+- Moved the model selector dropdown button in `src/components/chat/composer.tsx` to display directly between the `Vision` badge and the `System prompt` button.
+- Styled the model selector as an explicit, rounded toolbar button with `CpuIcon`, model name, and dropdown arrow.
+- Ensured the button displays whenever a model is selected or available models exist.

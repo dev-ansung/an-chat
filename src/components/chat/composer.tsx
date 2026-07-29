@@ -12,6 +12,7 @@ import {
   ChevronDownIcon,
   CheckIcon,
   BotIcon,
+  CpuIcon,
 } from "lucide-react"
 
 import imageCompression from "browser-image-compression"
@@ -368,23 +369,29 @@ export function Composer({
               </Badge>
             )}
 
-            {availableModels && availableModels.length > 0 && (
+            {(selectedModel || (availableModels && availableModels.length > 0)) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
-                      className="h-8 gap-1.5 rounded-full text-xs text-muted-foreground"
+                      className="h-8 gap-1.5 rounded-full text-xs font-medium cursor-pointer"
                       aria-label="Select model"
                     >
-                      <span className="max-w-36 truncate">{selectedModel ?? "Select model"}</span>
-                      <ChevronDownIcon className="size-3.5" />
+                      <CpuIcon className="size-3.5 text-muted-foreground" />
+                      <span className="max-w-44 truncate">{selectedModel ?? "Select model"}</span>
+                      <ChevronDownIcon className="size-3.5 text-muted-foreground" />
                     </Button>
                   }
                 />
                 <DropdownMenuContent align="start">
-                  {availableModels.map((model) => (
+                  {(availableModels && availableModels.length > 0
+                    ? availableModels
+                    : selectedModel
+                      ? [selectedModel]
+                      : []
+                  ).map((model) => (
                     <DropdownMenuItem
                       key={model}
                       onClick={() => onSelectModel?.(model)}
