@@ -18,8 +18,10 @@ describe("RetryFilterForm", () => {
     const user = userEvent.setup()
     render(<RetryFilterForm />)
 
-    const patternInput = screen.getByLabelText("Regex pattern")
-    await user.type(patternInput, "sorry")
+    const phraseInput = screen.getByPlaceholderText(/add text to match/i)
+    await user.type(phraseInput, "sorry")
+    const addButton = screen.getByRole("button", { name: /^add$/i })
+    await user.click(addButton)
 
     expect(useRetryFilterStore.getState().pattern).toBe("")
 

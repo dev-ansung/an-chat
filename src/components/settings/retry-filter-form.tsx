@@ -228,21 +228,6 @@ export function RetryFilterForm({ onDirtyChange }: { onDirtyChange?: (dirty: boo
           </FieldDescription>
         </Field>
 
-        {/* Direct Regex Pattern (for testing / advanced sync) */}
-        <Field className="pt-1">
-          <FieldLabel htmlFor="retry-pattern">Regex pattern</FieldLabel>
-          <Input
-            id="retry-pattern"
-            value={draft.pattern}
-            onChange={(e) => update({ pattern: e.target.value })}
-            placeholder="I[''’]m sorry|cannot fulfill|as an AI"
-            className="font-mono text-xs"
-          />
-          <FieldDescription>
-            Generated regex pattern from your refusal phrases list.
-          </FieldDescription>
-        </Field>
-
         {/* Interactive Live Tester */}
         <Field className="rounded-lg border bg-muted/30 p-3">
           <div className="flex items-center justify-between">
@@ -257,7 +242,7 @@ export function RetryFilterForm({ onDirtyChange }: { onDirtyChange?: (dirty: boo
             ) : matchResult === "invalid" ? (
               <Badge variant="destructive" className="gap-1">
                 <AlertTriangleIcon className="size-3" />
-                Invalid regex syntax
+                Invalid pattern syntax
               </Badge>
             ) : matchResult === true ? (
               <Badge className="gap-1 border-amber-500/30 bg-amber-500/15 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">

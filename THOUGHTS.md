@@ -23,3 +23,7 @@
 ## Confirm Discard Unsaved Settings Changes
 - Added dirty-state tracking across all Settings forms (`EndpointForm`, `RetryFilterForm`, `GenerationForm`).
 - When a user attempts to leave or close the Settings dialog while unsaved edits exist (e.g., clicking outside the dialog on the backdrop or pressing Escape), a confirmation modal prompts the user to either discard changes or keep editing.
+
+## Complete Removal of User-Facing Regex UI
+- Completely removed raw regex input fields, technical jargon, and regex labels from the settings UI.
+- The UI now exclusively presents refusal matching in terms of plain-text "Refusal phrases" and a clear "Ignore case" toggle. All regex construction and pattern escaping happen seamlessly under the hood.
