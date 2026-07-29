@@ -1,14 +1,14 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
 import { Slider } from "@/components/ui/slider"
-import type { PendingAttachment } from "@/components/chat/attachment-types"
+import type { PendingImageAttachment } from "@/components/chat/attachment-types"
 
 function formatBytes(n: number) {
   return n > 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : `${Math.round(n / 1000)} KB`
 }
 
 interface ImageAttachmentPreviewProps {
-  attachment: PendingAttachment | null
+  attachment: PendingImageAttachment | null
   onClose: () => void
   onChange: (id: string, changes: { maxDimension?: number; quality?: number }) => void
 }

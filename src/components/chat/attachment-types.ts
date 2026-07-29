@@ -1,4 +1,5 @@
-export interface PendingAttachment {
+export interface PendingImageAttachment {
+  kind: "image"
   id: string
   name: string
   originalFile: File
@@ -9,3 +10,13 @@ export interface PendingAttachment {
   maxDimension: number
   quality: number
 }
+
+export interface PendingFileAttachment {
+  kind: "file"
+  id: string
+  name: string
+  mimeType: string
+  text: string
+}
+
+export type PendingAttachment = PendingImageAttachment | PendingFileAttachment

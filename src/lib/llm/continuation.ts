@@ -9,6 +9,9 @@ function toChatContent(parts: MessageContentPart[]): string | ChatMessageContent
     if (part.type === "text") {
       return { type: "text", text: part.text }
     }
+    if (part.type === "file") {
+      return { type: "text", text: `[Attached: ${part.name}]\n\`\`\`\n${part.text}\n\`\`\`` }
+    }
     return {
       type: "image_url",
       image_url: { url: `data:${part.mimeType};base64,${part.base64}` },

@@ -27,8 +27,13 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
 import { ImageAttachmentPreview } from "@/components/chat/image-attachment-preview"
-import type { PendingAttachment } from "@/components/chat/attachment-types"
+import type { PendingAttachment, PendingImageAttachment } from "@/components/chat/attachment-types"
 import type { MessageContentPart } from "@/lib/db/schema"
+
+// Files are inlined as text at send time, so restrict the picker to formats
+// that read sensibly as UTF-8 text - binary formats like PDF are out of scope.
+const TEXT_FILE_ACCEPT =
+  "text/*,.md,.markdown,.json,.csv,.tsv,.yaml,.yml,.xml,.log,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.c,.cpp,.h,.css,.html,.sh"
 
 interface ComposerProps {
   onSend: (text: string, attachments: MessageContentPart[]) => void
@@ -43,12 +48,14 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
   const [thinkEnabled, setThinkEnabled] = useState(false)
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
   const [previewAttachmentId, setPreviewAttachmentId] = useState<string | null>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const generationDefaults = useGenerationDefaultsStore()
 
-  const addFiles = (files: FileList | File[]) => {
+  const addImages = (files: FileList | File[]) => {
     const imageFiles = Array.from(files).filter((f) => f.type.startsWith("image/"))
     const newAttachments: PendingAttachment[] = imageFiles.map((file) => ({
+      kind: "image",
       id: nanoid(),
       name: file.name,
       originalFile: file,
@@ -64,8 +71,37 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
     }
   }
 
-  const updateAttachment = (id: string, patch: Partial<PendingAttachment>) => {
-    setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+  const addTextFiles = async (files: FileList | File[]) => {
+    const newAttachments = await Promise.all(
+      Array.from(files).map(async (file) => ({
+        kind: "file" as const,
+        id: nanoid(),
+        name: file.name,
+        mimeType: file.type || "text/plain",
+        text: await file.text(),
+      }))
+    )
+    if (newAttachments.length > 0) {
+      setAttachments((prev) => [...prev, ...newAttachments])
+    }
+  }
+
+  const addFiles = (files: FileList | File[]) => {
+    const all = Array.from(files)
+    const imageFiles = all.filter((f) => f.type.startsWith("image/"))
+    const textFiles = all.filter((f) => !f.type.startsWith("image/"))
+    if (imageFiles.length > 0) {
+      addImages(imageFiles)
+    }
+    if (textFiles.length > 0) {
+      void addTextFiles(textFiles)
+    }
+  }
+
+  const updateImageAttachment = (id: string, patch: Partial<PendingImageAttachment>) => {
+    setAttachments((prev) =>
+      prev.map((a) => (a.id === id && a.kind === "image" ? { ...a, ...patch } : a))
+    )
   }
 
   const removeAttachment = (id: string) => {
@@ -75,10 +111,12 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
     }
   }
 
+  const imageAttachments = attachments.filter((a): a is PendingImageAttachment => a.kind === "image")
+
   useEffect(() => {
-    const timeouts = attachments.map((a) => {
+    const timeouts = imageAttachments.map((a) => {
       return setTimeout(async () => {
-        updateAttachment(a.id, { compressing: true })
+        updateImageAttachment(a.id, { compressing: true })
         try {
           const result = await compressImage(a.originalFile, {
             maxWidthOrHeight: a.maxDimension,
@@ -86,7 +124,7 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
           })
           setAttachments((prev) =>
             prev.map((cur) => {
-              if (cur.id !== a.id) return cur
+              if (cur.id !== a.id || cur.kind !== "image") return cur
               if (cur.compressedPreviewUrl) URL.revokeObjectURL(cur.compressedPreviewUrl)
               return {
                 ...cur,
@@ -97,13 +135,13 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
             })
           )
         } catch {
-          updateAttachment(a.id, { compressing: false })
+          updateImageAttachment(a.id, { compressing: false })
         }
       }, 200)
     })
     return () => timeouts.forEach(clearTimeout)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attachments.map((a) => `${a.id}:${a.maxDimension}:${a.quality}`).join(",")])
+  }, [imageAttachments.map((a) => `${a.id}:${a.maxDimension}:${a.quality}`).join(",")])
 
   const handleSend = async () => {
     const text = draft.trim()
@@ -113,12 +151,15 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
     if (!text && attachments.length === 0) {
       return
     }
-    if (attachments.some((a) => a.compressing)) {
+    if (imageAttachments.some((a) => a.compressing)) {
       return
     }
 
-    const imageParts: MessageContentPart[] = await Promise.all(
-      attachments.map(async (a) => {
+    const contentParts: MessageContentPart[] = await Promise.all(
+      attachments.map(async (a): Promise<MessageContentPart> => {
+        if (a.kind === "file") {
+          return { type: "file", name: a.name, mimeType: a.mimeType, text: a.text }
+        }
         const fileForBase64 = a.compressedFile ?? a.originalFile
         const base64 = await fileToBase64(fileForBase64)
         const dims = await imageCompression
@@ -127,7 +168,7 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
           .then((img) => ({ width: img.naturalWidth, height: img.naturalHeight }))
           .catch(() => ({ width: 0, height: 0 }))
         return {
-          type: "image" as const,
+          type: "image",
           mimeType: fileForBase64.type,
           base64,
           width: dims.width,
@@ -136,16 +177,17 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
       })
     )
 
-    onSend(text, imageParts)
+    onSend(text, contentParts)
     setDraft("")
-    attachments.forEach((a) => {
+    imageAttachments.forEach((a) => {
       URL.revokeObjectURL(a.originalPreviewUrl)
       if (a.compressedPreviewUrl) URL.revokeObjectURL(a.compressedPreviewUrl)
     })
     setAttachments([])
   }
 
-  const previewAttachment = attachments.find((a) => a.id === previewAttachmentId) ?? null
+  const previewAttachment =
+    imageAttachments.find((a) => a.id === previewAttachmentId) ?? null
 
   return (
     <div className="border-t p-4">
@@ -178,30 +220,49 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
         >
           {attachments.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2">
-              {attachments.map((a) => (
-                <div key={a.id} className="relative inline-block">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewAttachmentId(a.id)}
-                    className="block size-20 overflow-hidden rounded-lg bg-muted transition-opacity hover:opacity-80"
+              {attachments.map((a) =>
+                a.kind === "image" ? (
+                  <div key={a.id} className="relative inline-block">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAttachmentId(a.id)}
+                      className="block size-20 overflow-hidden rounded-lg bg-muted transition-opacity hover:opacity-80"
+                    >
+                      <img
+                        src={a.compressedPreviewUrl ?? a.originalPreviewUrl}
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    </button>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="absolute -top-2 -right-2 size-5 rounded-full shadow"
+                      aria-label={`Remove ${a.name}`}
+                      onClick={() => removeAttachment(a.id)}
+                    >
+                      <XIcon className="size-3" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div
+                    key={a.id}
+                    className="relative flex items-center gap-1.5 rounded-lg border bg-muted px-2.5 py-1.5 pr-6 text-sm"
                   >
-                    <img
-                      src={a.compressedPreviewUrl ?? a.originalPreviewUrl}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  </button>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    className="absolute -top-2 -right-2 size-5 rounded-full shadow"
-                    aria-label={`Remove ${a.name}`}
-                    onClick={() => removeAttachment(a.id)}
-                  >
-                    <XIcon className="size-3" />
-                  </Button>
-                </div>
-              ))}
+                    <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="max-w-40 truncate">{a.name}</span>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="absolute -top-2 -right-2 size-5 rounded-full shadow"
+                      aria-label={`Remove ${a.name}`}
+                      onClick={() => removeAttachment(a.id)}
+                    >
+                      <XIcon className="size-3" />
+                    </Button>
+                  </div>
+                )
+              )}
             </div>
           )}
 
@@ -235,21 +296,34 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
                   <PaperclipIcon className="size-4" />
                   Attach file
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
                   <ImageIcon className="size-4" />
                   Attach image
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <input
-              ref={fileInputRef}
+              ref={imageInputRef}
               type="file"
               accept="image/*"
               multiple
               className="hidden"
               onChange={(e) => {
                 if (e.target.files) {
-                  addFiles(e.target.files)
+                  addImages(e.target.files)
+                }
+                e.target.value = ""
+              }}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={TEXT_FILE_ACCEPT}
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) {
+                  void addTextFiles(e.target.files)
                 }
                 e.target.value = ""
               }}
@@ -308,7 +382,7 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
         {modelName && (
           <div className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <Badge variant="secondary">{modelName}</Badge>
-            <span>&middot; drag an image in, or paste with Ctrl/Cmd-V</span>
+            <span>&middot; drag a file or image in, or paste with Ctrl/Cmd-V</span>
           </div>
         )}
       </div>
@@ -316,7 +390,7 @@ export function Composer({ onSend, isStreaming, onStop, modelName, supportsVisio
       <ImageAttachmentPreview
         attachment={previewAttachment}
         onClose={() => setPreviewAttachmentId(null)}
-        onChange={(id, changes) => updateAttachment(id, changes)}
+        onChange={(id, changes) => updateImageAttachment(id, changes)}
       />
     </div>
   )

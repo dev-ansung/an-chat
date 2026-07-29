@@ -13,6 +13,7 @@ import {
   CopyIcon,
   PencilIcon,
   Trash2Icon,
+  PaperclipIcon,
 } from "lucide-react"
 
 import type { Message as DbMessage } from "@/lib/db/schema"
@@ -204,6 +205,7 @@ export function MessageRow({
 }: MessageRowProps) {
   const text = getText(message)
   const hasImage = message.content.some((part) => part.type === "image")
+  const fileParts = message.content.filter((part) => part.type === "file")
   useTick(message.status === "streaming")
   const { group: statGroup, stopReason } = formatStats(message, text)
 
@@ -240,6 +242,22 @@ export function MessageRow({
                   />
                 ) : null
               )}
+          </div>
+        )}
+
+        {fileParts.length > 0 && (
+          <div data-slot="message-attachment" className="mb-2 flex flex-wrap gap-2">
+            {fileParts.map((part, index) =>
+              part.type === "file" ? (
+                <div
+                  key={index}
+                  className="flex items-center gap-1.5 rounded-lg border bg-muted px-2.5 py-1.5 text-sm"
+                >
+                  <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="max-w-48 truncate">{part.name}</span>
+                </div>
+              ) : null
+            )}
           </div>
         )}
 

@@ -85,6 +85,25 @@ describe("buildContinuationMessages", () => {
     const messages = buildContinuationMessages(path)
     expect(messages).toHaveLength(1)
   })
+
+  it("inlines file attachments as fenced text content alongside a text part", () => {
+    const path: Message[] = [
+      makeMessage({
+        id: "u1",
+        role: "user",
+        content: [
+          { type: "text", text: "Summarize this" },
+          { type: "file", name: "notes.txt", mimeType: "text/plain", text: "line one\nline two" },
+        ],
+      }),
+    ]
+
+    const messages = buildContinuationMessages(path)
+    expect(messages[0].content).toEqual([
+      { type: "text", text: "Summarize this" },
+      { type: "text", text: "[Attached: notes.txt]\n```\nline one\nline two\n```" },
+    ])
+  })
 })
 
 describe("getMessageText", () => {
@@ -103,6 +122,16 @@ describe("getMessageText", () => {
       content: [
         { type: "text", text: "caption" },
         { type: "image", mimeType: "image/png", base64: "AAAA", width: 1, height: 1 },
+      ],
+    })
+    expect(getMessageText(message)).toBe("caption")
+  })
+
+  it("ignores file parts", () => {
+    const message = makeMessage({
+      content: [
+        { type: "text", text: "caption" },
+        { type: "file", name: "a.txt", mimeType: "text/plain", text: "contents" },
       ],
     })
     expect(getMessageText(message)).toBe("caption")

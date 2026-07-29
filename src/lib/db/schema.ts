@@ -15,6 +15,7 @@ export interface Conversation {
 export type MessageContentPart =
   | { type: "text"; text: string }
   | { type: "image"; mimeType: string; base64: string; width: number; height: number }
+  | { type: "file"; name: string; mimeType: string; text: string }
 
 export type MessageRole = "system" | "user" | "assistant"
 
@@ -91,14 +92,12 @@ db.use({
         return {
           ...downlevelTable,
           mutate(req) {
-            const keys =
+            const keys: unknown[] =
               req.type === "add" || req.type === "put"
                 ? req.values.map((v) => (v as { id?: unknown }).id)
                 : req.type === "delete"
                   ? req.keys
-                  : req.type === "deleteRange"
-                    ? []
-                    : req.keys
+                  : []
             const keySummary = keys.length > 0 ? ` [${keys.join(", ")}]` : ""
             log("db", "info", `${tableName}.${req.type}${keySummary}`, req)
             return downlevelTable.mutate(req)
